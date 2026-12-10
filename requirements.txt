@@ -14,3 +14,4 @@ qrbill==1.3.0
 qrcode==8.2
 svglib==2.5.0
 tzdata==2026.6
+lxml==6.2.1

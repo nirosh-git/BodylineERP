@@ -1,131 +1,107 @@
 {% extends "base.html" %}
-{% block title %}Zahlungsmethode – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Zahlungsart – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/contracts/" class="text-decoration-none">Verträge</a></li>
-<li class="breadcrumb-item active">Zahlungsmethode</li>
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
+<li class="breadcrumb-item active">Zahlungsart</li>
 {% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0">Wie möchte das Mitglied bezahlen?</h5>
-            </div>
-            <div class="card-body">
-                <!-- Vertrags-Info -->
-                <div class="alert alert-light border mb-4">
-                    <div class="row">
-                        <div class="col-md-6">
-                            <strong>Mitglied:</strong> {{ member.full_name if member else '—' }}<br>
-                            {% if member and member.kundennummer %}
-                            <strong>Kunden-Nr:</strong> {{ member.kundennummer }}<br>
-                            {% endif %}
-                        </div>
-                        <div class="col-md-6">
-                            <strong>Vertrag:</strong> {{ ctype.name if ctype else '—' }}<br>
-                            <strong>Betrag:</strong> <span class="fs-5 fw-bold text-primary">CHF {{ "%.2f"|format(ctype.price) }}</span><br>
-                            <strong>Laufzeit:</strong> {{ ctype.duration_months }} Monate<br>
-                            <strong>MwSt:</strong> {{ ctype.vat_rate }}%
-                        </div>
-                    </div>
-                </div>
+{{ ui.page_head('Zahlungsart wählen', eyebrow='Vertrag #' ~ contract.id ~ ' erfasst', eyebrow_icon='check-circle',
+                subtitle='Wie möchte das Mitglied bezahlen?') }}
 
-                <form method="POST" action="/contracts/{{ contract.id }}/payment" id="paymentForm">
-                    <!-- Zahlungsmethode -->
-                    <div class="mb-4">
-                        <label class="form-label fw-semibold fs-5">Zahlungsmethode</label>
-                        <div class="row g-3">
-                            <div class="col-md-3">
-                                <div class="card border-2 payment-card" data-method="bar">
-                                    <div class="card-body text-center py-4">
-                                        <div class="fs-1 mb-2">&#x1F4B5;</div>
-                                        <input type="radio" name="payment_method" value="bar" class="form-check-input" id="pm-bar" required>
-                                        <label class="form-check-label fw-bold d-block" for="pm-bar">Barzahlung</label>
-                                        <small class="text-muted">Sofort bezahlt</small>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <div class="card border-2 payment-card" data-method="karte">
-                                    <div class="card-body text-center py-4">
-                                        <div class="fs-1 mb-2">&#x1F4B3;</div>
-                                        <input type="radio" name="payment_method" value="karte" class="form-check-input" id="pm-karte">
-                                        <label class="form-check-label fw-bold d-block" for="pm-karte">Kartenzahlung</label>
-                                        <small class="text-muted">EC / Kreditkarte</small>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <div class="card border-2 payment-card" data-method="rechnung">
-                                    <div class="card-body text-center py-4">
-                                        <div class="fs-1 mb-2">&#x1F4E8;</div>
-                                        <input type="radio" name="payment_method" value="rechnung" class="form-check-input" id="pm-rechnung">
-                                        <label class="form-check-label fw-bold d-block" for="pm-rechnung">Rechnung</label>
-                                        <small class="text-muted">30 Tage Frist</small>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-3">
-                                <div class="card border-2 payment-card" data-method="ratenzahlung">
-                                    <div class="card-body text-center py-4">
-                                        <div class="fs-1 mb-2">&#x1F4C5;</div>
-                                        <input type="radio" name="payment_method" value="ratenzahlung" class="form-check-input" id="pm-raten">
-                                        <label class="form-check-label fw-bold d-block" for="pm-raten">Ratenzahlung</label>
-                                        <small class="text-muted">Monatliche Raten</small>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+<form method="POST" action="/contracts/{{ contract.id }}/payment" id="paymentForm">
+  <div class="bl-bento">
 
-                    <!-- Ratenzahlung-Optionen (nur sichtbar wenn "Ratenzahlung" gewählt) -->
-                    <div id="ratenSection" class="mb-4" style="display:none;">
-                        <div class="card bg-light border-0">
-                            <div class="card-body">
-                                <label class="form-label fw-semibold">Anzahl Raten</label>
-                                <div class="row g-2 align-items-center">
-                                    <div class="col-md-4">
-                                        <select name="installment_count" class="form-select" id="installmentCount">
-                                            <option value="2">2 Raten</option>
-                                            <option value="3" selected>3 Raten</option>
-                                            <option value="4">4 Raten</option>
-                                            <option value="6">6 Raten</option>
-                                            <option value="12">12 Raten</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-8">
-                                        <div class="alert alert-info mb-0 py-2" id="ratenInfo">
-                                            <strong id="ratenAmount">—</strong> pro Rate
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="mt-3" id="ratenPlan">
-                                    <!-- Wird per JS befüllt -->
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <hr>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <a href="/members/{{ member.id if member else '' }}" class="btn btn-outline-secondary">Abbrechen</a>
-                        <button type="submit" class="btn btn-success btn-lg px-5" id="submitBtn" disabled>
-                            Zahlung bestätigen
-                        </button>
-                    </div>
-                </form>
-            </div>
+    {# ── Vertrags-Info ── #}
+    <section class="bl-tile is-hero span-12" aria-label="Vertrag">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-4">
+        <div class="d-flex flex-wrap align-items-center gap-4">
+          {% if member %}
+          <div class="bl-person">
+            {{ ui.avatar(member, 'lg') }}
+            <span class="min-w-0">
+              <span class="bl-person-name d-block fs-5">{{ member.full_name }}</span>
+              {% if member.kundennummer %}<span class="bl-person-meta">Kunden-Nr. {{ member.kundennummer }}</span>{% endif %}
+            </span>
+          </div>
+          {% else %}<span class="text-muted">Kein Mitglied</span>{% endif %}
+          <div>
+            <div class="bl-stat-label mt-0">Vertrag</div>
+            <div class="fw-semibold">{{ ctype.name if ctype else '–' }}</div>
+            <div class="small text-muted">{{ ctype.duration_months }} Monate · {{ '%g' | format(ctype.vat_rate if ctype and ctype.vat_rate is not none else mwst_satz_normal) }} % MwSt</div>
+          </div>
         </div>
+        <div class="text-end">
+          <div class="bl-stat-value">{{ ctype.price | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
+          <div class="bl-stat-label">Betrag</div>
+        </div>
+      </div>
+    </section>
+
+    {# ── Zahlungsart ── #}
+    <section class="bl-tile span-12" aria-labelledby="pm-title">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="pm-title">Zahlungsart</h2>
+        <span class="bl-tile-icon">{{ ui.icon('wallet') }}</span>
+      </div>
+      <div class="row g-3" role="radiogroup" aria-labelledby="pm-title">
+        {% for value, id, label, hint, icon_name in [
+             ('bar', 'pm-bar', 'Barzahlung', 'Sofort bezahlt', 'cash'),
+             ('karte', 'pm-karte', 'Kartenzahlung', 'Debit- / Kreditkarte', 'card'),
+             ('twint', 'pm-twint', 'Twint', 'Sofort per App', 'phone-pay'),
+             ('rechnung', 'pm-rechnung', 'Rechnung', '30 Tage Frist', 'receipt'),
+             ('ratenzahlung', 'pm-raten', 'Ratenzahlung', 'Monatliche Raten', 'calendar')] %}
+        <div class="col-6 col-md-4 col-xl">
+          <input type="radio" name="payment_method" value="{{ value }}" class="btn-check" id="{{ id }}" autocomplete="off" {% if loop.first %}required{% endif %}>
+          <label class="btn btn-outline-secondary payment-card w-100 h-100 d-flex flex-column align-items-center justify-content-center gap-2 py-4" for="{{ id }}" data-method="{{ value }}">
+            {{ ui.icon(icon_name, 'bl-icon-xl') }}
+            <span class="fw-bold">{{ label }}</span>
+            <small class="opacity-75 fw-normal">{{ hint }}</small>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+
+      {# Ratenzahlung-Optionen (nur sichtbar wenn «Ratenzahlung» gewählt) #}
+      <div id="ratenSection" class="mt-4" style="display:none;">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-4">
+            <label class="form-label" for="installmentCount">Anzahl Raten</label>
+            <select name="installment_count" class="form-select" id="installmentCount">
+              <option value="2">2 Raten</option>
+              <option value="3" selected>3 Raten</option>
+              <option value="4">4 Raten</option>
+              <option value="6">6 Raten</option>
+              <option value="12">12 Raten</option>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <div class="alert alert-info mb-0 py-2 d-flex align-items-center gap-2" id="ratenInfo">
+              {{ ui.icon('info') }} <span><strong id="ratenAmount" class="tabular">–</strong> pro Rate</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-3" id="ratenPlan">
+          <!-- Wird per JS befüllt -->
+        </div>
+      </div>
+    </section>
+
+    <div class="span-12 d-flex justify-content-between align-items-center gap-2">
+      <a href="/members/{{ member.id if member else '' }}" class="btn btn-outline-secondary">Abbrechen</a>
+      <button type="submit" class="btn btn-primary btn-lg px-5" id="submitBtn" disabled>
+        {{ ui.icon('check') }} Zahlung bestätigen
+      </button>
     </div>
-</div>
+  </div>
+</form>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const totalPrice = {{ ctype.price if ctype else 0 }};
 const startDate = '{{ contract.start_date.isoformat() if contract and contract.start_date else "" }}';
-const cards = document.querySelectorAll('.payment-card');
 const radios = document.querySelectorAll('input[name="payment_method"]');
 const ratenSection = document.getElementById('ratenSection');
 const installmentCount = document.getElementById('installmentCount');
@@ -133,13 +109,10 @@ const ratenAmount = document.getElementById('ratenAmount');
 const ratenPlan = document.getElementById('ratenPlan');
 const submitBtn = document.getElementById('submitBtn');
 
-// Card-Click -> Radio wählen
-cards.forEach(card => {
-    card.addEventListener('click', () => {
-        const radio = card.querySelector('input[type="radio"]');
-        radio.checked = true;
-        cards.forEach(c => c.classList.remove('border-primary', 'bg-primary', 'bg-opacity-10'));
-        card.classList.add('border-primary', 'bg-primary', 'bg-opacity-10');
+// Zahlungsart gewählt -> Absenden freigeben, Raten ein-/ausblenden
+radios.forEach(radio => {
+    radio.addEventListener('change', () => {
+        if (!radio.checked) return;
         submitBtn.disabled = false;
         ratenSection.style.display = (radio.value === 'ratenzahlung') ? 'block' : 'none';
         if (radio.value === 'ratenzahlung') updateRatenPlan();
@@ -156,12 +129,16 @@ function formatDate(d) {
     return d.toLocaleDateString('de-CH', {day: '2-digit', month: '2-digit', year: 'numeric'});
 }
 
+function chf(v) {
+    return 'CHF ' + Number(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
 function updateRatenPlan() {
     const count = parseInt(installmentCount.value);
     const rate = (totalPrice / count).toFixed(2);
-    ratenAmount.textContent = 'CHF ' + rate;
+    ratenAmount.textContent = chf(rate);
 
-    let html = '<table class="table table-sm mb-0"><thead><tr><th>Rate</th><th>Fällig am</th><th class="text-end">Betrag</th></tr></thead><tbody>';
+    let html = '<div class="bl-tile p-0"><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Rate</th><th>Fällig am</th><th class="text-end">Betrag</th></tr></thead><tbody>';
     const start = new Date(startDate + 'T00:00:00');
     let cumulative = 0;
     for (let i = 0; i < count; i++) {
@@ -172,9 +149,9 @@ function updateRatenPlan() {
             amount = Math.round(amount * 100) / 100;
         }
         cumulative += amount;
-        html += '<tr><td>' + (i + 1) + '/' + count + '</td><td>' + formatDate(due) + '</td><td class="text-end">CHF ' + amount.toFixed(2) + '</td></tr>';
+        html += '<tr><td class="tabular">' + (i + 1) + '/' + count + '</td><td class="tabular">' + formatDate(due) + '</td><td class="text-end tabular">' + chf(amount) + '</td></tr>';
     }
-    html += '</tbody><tfoot><tr class="fw-bold"><td colspan="2">Total</td><td class="text-end">CHF ' + totalPrice.toFixed(2) + '</td></tr></tfoot></table>';
+    html += '</tbody><tfoot><tr class="fw-bold"><td colspan="2">Total</td><td class="text-end tabular">' + chf(totalPrice) + '</td></tr></tfoot></table></div></div>';
     ratenPlan.innerHTML = html;
 }
 

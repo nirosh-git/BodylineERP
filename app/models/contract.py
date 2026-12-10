@@ -22,6 +22,13 @@ class ContractType(Base):
     punkte_total = Column(Integer, default=10)
     vat_rate = Column(Float, default=MWST_NORMAL)
     is_active = Column(Boolean, default=True)
+    # Tarif 595 (Rückforderungsbeleg Krankenkasse, in Bodyline erzeugt)
+    # vertragsart_nr: Nummer laut Bodyline-Preisliste (NICHT die Tarifziffer!)
+    vertragsart_nr = Column(String(10), nullable=True, index=True)
+    # fitness | kombi | gruppenkurse | "" = nicht über Tarif 595 abrechenbar
+    tarif595_art = Column(String(20), nullable=True, default="")
+    # Anzahl Lektionen (nur Lektions-Abos wie 10er-Abo)
+    lektionen = Column(Integer, nullable=True)
 
     contracts = relationship("MemberContract", back_populates="contract_type")
 
@@ -40,7 +47,7 @@ class MemberContract(Base):
     paused_to = Column(Date, nullable=True)
     notes = Column(Text, nullable=True)
     punkte_verbleibend = Column(Integer, nullable=True)
-    # Zahlungsart: bar, karte, rechnung, ratenzahlung
+    # Zahlungsart: bar, karte, twint, rechnung, ratenzahlung
     payment_method = Column(String(30), default="bar")
     # Ratenzahlung: Anzahl Raten (z.B. 3, 6, 12)
     installment_count = Column(Integer, default=1)

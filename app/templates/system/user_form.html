@@ -1,71 +1,88 @@
 {% extends "base.html" %}
-{% block title %}{% if edit_user %}Benutzer bearbeiten{% else %}Neuer Benutzer{% endif %} – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}{% if edit_user %}Benutzer bearbeiten{% else %}Benutzer erfassen{% endif %} – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/system/" class="text-decoration-none">System</a></li>
-<li class="breadcrumb-item active">{% if edit_user %}Bearbeiten{% else %}Neuer Benutzer{% endif %}</li>
+<li class="breadcrumb-item"><a href="/system/">Einstellungen</a></li>
+<li class="breadcrumb-item active">{% if edit_user %}{{ edit_user.username }}{% else %}Benutzer erfassen{% endif %}</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">{% if edit_user %}Benutzer bearbeiten{% else %}Neuer Benutzer{% endif %}</h2>
-    <a href="/system/" class="btn btn-outline-secondary">Abbrechen</a>
-</div>
+{{ ui.page_head('Benutzer bearbeiten' if edit_user else 'Benutzer erfassen', eyebrow='Einstellungen', subtitle=('Zugang von ' ~ edit_user.username ~ ' anpassen') if edit_user else 'Neuen Zugang für das Team anlegen', eyebrow_icon='user' if edit_user else 'user-plus') }}
 
 {% if errors %}
-<div class="alert alert-danger">
-    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+<div class="alert alert-danger" role="alert">
+    {{ ui.icon('alert') }}
+    <ul class="mb-0 ps-3">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
-<div class="card border-0 shadow-sm" style="max-width:500px;">
-    <div class="card-body">
-        <form method="POST" action="{% if edit_user %}/system/users/{{ edit_user.id }}/edit{% else %}/system/users/new{% endif %}">
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Benutzername <span class="text-danger">*</span></label>
-                <input type="text" name="username" class="form-control" required
-                       value="{{ edit_user.username if edit_user else '' }}"
-                       placeholder="z.B. empfang, admin">
+<div class="row g-4">
+    <div class="col-lg-7">
+        <form method="POST" action="{% if edit_user %}/system/users/{{ edit_user.id }}/edit{% else %}/system/users/new{% endif %}" class="bl-tile">
+            <div class="bl-tile-head">
+                <h2 class="bl-tile-title">Zugang</h2>
+                <span class="bl-tile-icon">{{ ui.icon('key') }}</span>
             </div>
-            <div class="mb-3">
-                <label class="form-label fw-semibold">
-                    Passwort {% if not edit_user %}<span class="text-danger">*</span>{% else %}<span class="text-muted small">(leer lassen = nicht ändern)</span>{% endif %}
-                </label>
-                <input type="password" name="password" class="form-control"
-                       {% if not edit_user %}required{% endif %}
-                       placeholder="{% if edit_user %}Neues Passwort (optional){% else %}Passwort{% endif %}"
-                       minlength="6">
-            </div>
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Vollständiger Name</label>
-                <input type="text" name="full_name" class="form-control"
-                       value="{{ edit_user.full_name or '' if edit_user else '' }}"
-                       placeholder="z.B. Max Muster">
-            </div>
-            <div class="mb-4">
-                <label class="form-label fw-semibold">Rolle <span class="text-danger">*</span></label>
-                <select name="role" class="form-select">
-                    <option value="1" {% if edit_user and edit_user.role == 1 %}selected{% elif not edit_user %}selected{% endif %}>
-                        Empfang – Mitgliederverwaltung, Verträge, Check-in
-                    </option>
-                    <option value="2" {% if edit_user and edit_user.role == 2 %}selected{% endif %}>
-                        Büro – Vollzugriff inkl. Rechnungen und Berichte
-                    </option>
-                    <option value="0" {% if edit_user and edit_user.role == 0 %}selected{% endif %}>
-                        Terminal – Nur Zutrittskontrolle
-                    </option>
-                </select>
-                <div class="form-text">
-                    Büro hat Vollzugriff. Empfang kann Mitglieder und Verträge verwalten.
-                    Terminal hat nur Zugriff auf die Zutrittskontrolle.
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="u-username">Benutzername <span class="text-danger">*</span></label>
+                    <input type="text" id="u-username" name="username" class="form-control" required autocomplete="off"
+                           value="{{ edit_user.username if edit_user else '' }}"
+                           placeholder="z.B. empfang">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="u-fullname">Vollständiger Name</label>
+                    <input type="text" id="u-fullname" name="full_name" class="form-control"
+                           value="{{ edit_user.full_name or '' if edit_user else '' }}"
+                           placeholder="z.B. Max Muster">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="u-password">
+                        Passwort {% if not edit_user %}<span class="text-danger">*</span>{% endif %}
+                    </label>
+                    <input type="password" id="u-password" name="password" class="form-control" autocomplete="new-password"
+                           {% if not edit_user %}required{% endif %}
+                           placeholder="{% if edit_user %}Neues Passwort (optional){% else %}Mindestens 6 Zeichen{% endif %}"
+                           minlength="6">
+                    {% if edit_user %}<div class="form-text">Leer lassen, um das Passwort nicht zu ändern.</div>{% endif %}
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="u-role">Rolle <span class="text-danger">*</span></label>
+                    <select id="u-role" name="role" class="form-select">
+                        <option value="1" {% if edit_user and edit_user.role == 1 %}selected{% elif not edit_user %}selected{% endif %}>Empfang</option>
+                        <option value="2" {% if edit_user and edit_user.role == 2 %}selected{% endif %}>Büro</option>
+                        <option value="0" {% if edit_user and edit_user.role == 0 %}selected{% endif %}>Terminal</option>
+                    </select>
                 </div>
             </div>
-            <div class="d-flex gap-2 justify-content-end">
+            <div class="d-flex gap-2 justify-content-end mt-4">
                 <a href="/system/" class="btn btn-outline-secondary">Abbrechen</a>
-                <button type="submit" class="btn btn-primary px-5">
-                    {% if edit_user %}Speichern{% else %}Anlegen{% endif %}
-                </button>
+                <button type="submit" class="btn btn-primary">{{ ui.icon('check') }} {% if edit_user %}Speichern{% else %}Erfassen{% endif %}</button>
             </div>
         </form>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="bl-tile" aria-labelledby="roles-title">
+            <div class="bl-tile-head">
+                <h2 class="bl-tile-title" id="roles-title">Rollen</h2>
+                <span class="bl-tile-icon is-info">{{ ui.icon('info') }}</span>
+            </div>
+            <ul class="bl-feed">
+                <li class="align-items-start">
+                    <span class="bl-tile-icon">{{ ui.icon('vault') }}</span>
+                    <span><strong class="d-block">Büro</strong><span class="small text-muted">Vollzugriff inkl. Rechnungen, Berichte und Einstellungen.</span></span>
+                </li>
+                <li class="align-items-start">
+                    <span class="bl-tile-icon is-info">{{ ui.icon('users') }}</span>
+                    <span><strong class="d-block">Empfang</strong><span class="small text-muted">Mitgliederverwaltung, Verträge und Check-in.</span></span>
+                </li>
+                <li class="align-items-start">
+                    <span class="bl-tile-icon is-violet">{{ ui.icon('scan') }}</span>
+                    <span><strong class="d-block">Terminal</strong><span class="small text-muted">Nur Zutrittskontrolle am Kiosk.</span></span>
+                </li>
+            </ul>
+        </section>
     </div>
 </div>
 {% endblock %}

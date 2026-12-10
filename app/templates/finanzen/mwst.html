@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}MwSt &amp; Finanzen – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item active">MwSt &amp; Finanzen</li>
+{% endblock %}
+
+{% block content %}
+{% set t = s.totals %}
+{% call ui.page_head('MwSt & Finanzen', eyebrow='Steuerübersicht', subtitle=period_label ~ ' · ' ~ s.count ~ ' Zahlungseingänge', eyebrow_icon='calculator') %}
+  <a href="/finanzen/tagesabschluss" class="btn btn-outline-secondary">{{ ui.icon('vault') }} Tagesabschluss</a>
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+
+{# ── Zeitraum ── #}
+<form method="GET" class="bl-toolbar d-print-none" aria-label="Zeitraum wählen">
+    <div class="d-flex align-items-center gap-2">
+        <label for="f-year" class="form-label mb-0">Jahr</label>
+        <select id="f-year" name="year" class="form-select" style="width: 7rem;">
+            {% for y in range(year-2, year+2) %}
+            <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <label for="f-quarter" class="form-label mb-0">Periode</label>
+        <select id="f-quarter" name="quarter" class="form-select" style="width: 11rem;">
+            <option value="0" {% if quarter == 0 %}selected{% endif %}>Gesamtjahr</option>
+            <option value="1" {% if quarter == 1 %}selected{% endif %}>Q1 (Jan–Mär)</option>
+            <option value="2" {% if quarter == 2 %}selected{% endif %}>Q2 (Apr–Jun)</option>
+            <option value="3" {% if quarter == 3 %}selected{% endif %}>Q3 (Jul–Sep)</option>
+            <option value="4" {% if quarter == 4 %}selected{% endif %}>Q4 (Okt–Dez)</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+
+<div class="bl-bento bl-stagger">
+
+    {# ── Kennzahlen ── #}
+    <div class="bl-tile is-hero span-3">
+        {{ ui.stat(s.grand_total | chf(false), 'Vereinnahmt brutto', 'trend', '', 'CHF') }}
+        <div class="small text-muted mt-2">inkl. MwSt, nach Zahlungsdatum</div>
+    </div>
+    <div class="bl-tile span-3">
+        {{ ui.stat(s.total_netto | chf(false), 'Vereinnahmt netto', 'chart', 'info', 'CHF') }}
+        <div class="small text-muted mt-2">exkl. MwSt</div>
+    </div>
+    <div class="bl-tile span-3">
+        {{ ui.stat(s.total_mwst | chf(false), 'MwSt-Schuld', 'bank', 'danger', 'CHF') }}
+        <div class="small text-muted mt-2">an die ESTV abzuliefern</div>
+    </div>
+    <a href="/reports/debtors" class="bl-tile span-3">
+        {{ ui.stat(inv_total | chf(false), 'Rechnungen', 'receipt', 'violet', 'CHF') }}
+        <div class="small mt-2 {{ 'text-danger' if inv_open else 'text-muted' }}">offen: {{ inv_open | chf }}</div>
+    </a>
+
+    {# ── MwSt-Abrechnung ── #}
+    <section class="bl-tile p-0 span-7" aria-labelledby="mwst-title">
+        <div class="bl-tile-head px-4 pt-4 mb-2">
+            <h2 class="bl-tile-title" id="mwst-title">MwSt-Abrechnung · vereinnahmte Entgelte</h2>
+            <span class="bl-tile-icon is-danger">{{ ui.icon('calculator') }}</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Ziffer</th>
+                        <th>Beschreibung</th>
+                        <th class="text-end">Umsatz netto</th>
+                        <th class="text-end">Steuer</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="fw-semibold tabular">200</td>
+                        <td>Gesamtumsatz</td>
+                        <td class="text-end tabular">{{ s.total_netto | chf }}</td>
+                        <td></td>
+                    </tr>
+                    <tr class="table-secondary">
+                        <td colspan="4" class="small fw-semibold text-uppercase">Steuerberechnung</td>
+                    </tr>
+                    <tr>
+                        <td class="tabular">302</td>
+                        <td>Normalsatz {{ mwst_satz_normal }}%</td>
+                        <td class="text-end tabular">{{ s.vat.normal.netto | chf }}</td>
+                        <td class="text-end fw-bold tabular">{{ s.vat.normal.mwst | chf }}</td>
+                    </tr>
+                    <tr>
+                        <td class="tabular">312</td>
+                        <td>Reduzierter Satz {{ mwst_satz_reduziert }}%</td>
+                        <td class="text-end tabular">{{ s.vat.reduziert.netto | chf }}</td>
+                        <td class="text-end fw-bold tabular">{{ s.vat.reduziert.mwst | chf }}</td>
+                    </tr>
+                    {% if s.vat.befreit.netto > 0 %}
+                    <tr>
+                        <td class="text-muted">–</td>
+                        <td>Befreit (0%)</td>
+                        <td class="text-end tabular">{{ s.vat.befreit.netto | chf }}</td>
+                        <td class="text-end tabular">{{ 0 | chf }}</td>
+                    </tr>
+                    {% endif %}
+                    <tr class="table-warning">
+                        <td class="fw-bold tabular">399</td>
+                        <td class="fw-bold">Total geschuldete Steuer</td>
+                        <td></td>
+                        <td class="text-end fw-bold fs-5 text-danger text-nowrap tabular">{{ s.total_mwst | chf }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        {% if s.legacy_count %}
+        <p class="small text-muted px-4 py-3 mb-0">Enthält {{ s.legacy_count }} Verkäufe aus der früheren Kasse.</p>
+        {% endif %}
+    </section>
+
+    {# ── Zahlungsarten ── #}
+    <section class="bl-tile span-5" aria-labelledby="pm-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="pm-title">Zahlungsarten</h2>
+            <span class="bl-tile-icon">{{ ui.icon('wallet') }}</span>
+        </div>
+        <ul class="bl-feed">
+            <li>
+                <span class="bl-tile-icon is-success">{{ ui.icon('cash') }}</span>
+                <span class="flex-grow-1"><span class="fw-semibold d-block">Bar</span><span class="small text-muted">Bargeld am Empfang</span></span>
+                <span class="fw-bold tabular">{{ t.bar | chf }}</span>
+            </li>
+            <li>
+                <span class="bl-tile-icon is-info">{{ ui.icon('card') }}</span>
+                <span class="flex-grow-1"><span class="fw-semibold d-block">Karte</span><span class="small text-muted">Debit- und Kreditkarte</span></span>
+                <span class="fw-bold tabular">{{ t.karte | chf }}</span>
+            </li>
+            <li>
+                <span class="bl-tile-icon is-violet">{{ ui.icon('phone-pay') }}</span>
+                <span class="flex-grow-1"><span class="fw-semibold d-block">Twint</span><span class="small text-muted">Mobile Zahlung</span></span>
+                <span class="fw-bold tabular">{{ t.twint | chf }}</span>
+            </li>
+            <li>
+                <span class="bl-tile-icon is-warning">{{ ui.icon('bank') }}</span>
+                <span class="flex-grow-1"><span class="fw-semibold d-block">Bank / QR-Rechnung</span><span class="small text-muted">Überweisungen und Bankimport</span></span>
+                <span class="fw-bold tabular">{{ t.bank | chf }}</span>
+            </li>
+            <li>
+                <span class="flex-grow-1 bl-tile-title">Total</span>
+                <span class="bl-stat-value fs-3 text-primary">{{ s.grand_total | chf }}</span>
+            </li>
+        </ul>
+    </section>
+
+    {# ── Kontenübersicht ── #}
+    <section class="bl-tile p-0 span-7" aria-labelledby="acct-title">
+        <div class="bl-tile-head px-4 pt-4 mb-2">
+            <h2 class="bl-tile-title" id="acct-title">Konten · Schweizer KMU-Kontenplan</h2>
+            <span class="bl-tile-icon is-info">{{ ui.icon('database') }}</span>
+        </div>
+        {% if s.accounts %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr><th>Konto</th><th>Bezeichnung</th><th class="text-end">Netto</th><th class="text-end">MwSt</th><th class="text-end">Brutto</th></tr>
+                </thead>
+                <tbody>
+                    {% for acct, vals in s.accounts.items() | sort %}
+                    <tr>
+                        <td class="fw-semibold tabular">{{ acct }}</td>
+                        <td>{{ vals.label }}</td>
+                        <td class="text-end tabular">{{ vals.netto | chf }}</td>
+                        <td class="text-end tabular text-muted">{{ vals.mwst | chf }}</td>
+                        <td class="text-end fw-bold tabular">{{ vals.brutto | chf }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        {{ ui.empty('Keine Buchungen', 'In dieser Periode sind keine Zahlungen eingegangen.', 'database') }}
+        {% endif %}
+    </section>
+
+    {# ── Debitoren + Hinweis ── #}
+    <section class="bl-tile span-5" aria-labelledby="deb-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="deb-title">Debitoren · Rechnungswesen</h2>
+            <a href="/reports/debtors" class="btn btn-ghost btn-sm">Details {{ ui.icon('arrow-right', 'bl-icon-sm') }}</a>
+        </div>
+        <ul class="bl-feed">
+            <li><span class="flex-grow-1 text-muted">Rechnungstotal (nach Rechnungsdatum)</span><span class="fw-bold tabular">{{ inv_total | chf }}</span></li>
+            <li><span class="flex-grow-1 text-muted">davon MwSt</span><span class="tabular">{{ inv_mwst | chf }}</span></li>
+            <li>
+                <span class="flex-grow-1 text-muted">Offene Forderungen</span>
+                <span class="fw-bold tabular {{ 'text-danger' if inv_open else 'text-success' }}">{{ inv_open | chf }}</span>
+            </li>
+        </ul>
+
+        <div class="alert alert-info small mt-4 mb-0">
+            {{ ui.icon('info') }}
+            <div>
+                <strong>Kanton Bern · ESTV</strong><br>
+                Die MwSt wird quartalsweise mit der Eidg. Steuerverwaltung abgerechnet. Frist: 60 Tage nach Quartalsende.
+                Grundlage hier: vereinnahmte Entgelte (Zahlungseingänge).
+                <div class="mt-2">Sätze ab 01.01.2024: Normalsatz 8.1% · reduziert 2.6% · Beherbergung 3.8%</div>
+            </div>
+        </div>
+    </section>
+
+</div>
+{% endblock %}

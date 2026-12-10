@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Einstellungen – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Einstellungen</li>{% endblock %}
+{% block content %}
+{{ ui.page_head('Einstellungen', eyebrow='Buchhaltung', subtitle='MWST-Methode und Konten der Auto-Buchungen', eyebrow_icon='settings') }}
+{% set aktiv = 'einstellungen' %}{% include "buchhaltung/_nav.html" %}
+<div class="bl-bento bl-stagger">
+  <section class="bl-tile span-6" aria-labelledby="m-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="m-title">MWST</h2><span class="bl-tile-icon is-danger">{{ ui.icon('calculator') }}</span></div>
+    <form method="post" action="/buchhaltung/einstellungen/mwst" class="row g-3">
+      <div class="col-md-6"><label class="form-label" for="s-pfl">MWST-Pflicht</label>
+        <select class="form-select" id="s-pfl" name="mwst_pflichtig"><option value="1" {{ 'selected' if aktuell.mwst_pflichtig != '0' }}>MWST-pflichtig</option><option value="0" {{ 'selected' if aktuell.mwst_pflichtig == '0' }}>nicht MWST-pflichtig</option></select></div>
+      <div class="col-md-6"><label class="form-label" for="s-art">Abrechnungsart</label>
+        <select class="form-select" id="s-art" name="abrechnungsart"><option value="effektiv" {{ 'selected' if aktuell.abrechnungsart != 'saldo' }}>Effektive Methode (mit Vorsteuerabzug)</option><option value="saldo" {{ 'selected' if aktuell.abrechnungsart == 'saldo' }}>Saldosteuersatz (später umschaltbar)</option></select></div>
+      <div class="col-md-6"><label class="form-label" for="s-meth">Abrechnungsmethode</label>
+        <select class="form-select" id="s-meth" name="mwst_methode"><option value="vereinbart" {{ 'selected' if aktuell.mwst_methode != 'vereinnahmt' }}>Vereinbarte Entgelte (Rechnungsdatum)</option><option value="vereinnahmt" {{ 'selected' if aktuell.mwst_methode == 'vereinnahmt' }}>Vereinnahmte Entgelte (Zahlung, mit ESTV-Bewilligung)</option></select></div>
+      <div class="col-md-6"><label class="form-label" for="s-ab">Gültig ab</label>
+        <input type="date" class="form-control" id="s-ab" name="gueltig_ab" value="{{ naechste }}" required>
+        <div class="form-text">Ein Wechsel gilt nur für künftige, offene Perioden{% if sperre_bis %} (nach {{ sperre_bis.strftime('%d.%m.%Y') }}){% endif %}.</div></div>
+      <div class="col-md-6"><label class="form-label" for="s-null">0 %-Positionen gelten als</label>
+        <select class="form-select" id="s-null" name="null_satz_code"><option value="ausgenommen" {{ 'selected' if einst.null_satz_code != 'befreit' }}>ausgenommen (Art. 21, z.B. Kurse mit Bildungscharakter)</option><option value="befreit" {{ 'selected' if einst.null_satz_code == 'befreit' }}>befreit (Art. 23, Export)</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="s-sss">Saldosteuersatz %</label><input class="form-control" id="s-sss" name="sss_satz" value="{{ einst.sss_satz }}" inputmode="decimal"></div>
+      <div class="col-md-3"><label class="form-label" for="s-tg">Tätigkeits-ID</label><input class="form-control" id="s-tg" name="sss_taetigkeit" value="{{ einst.sss_taetigkeit }}"></div>
+      <div class="col-12 small text-muted">Saldosteuersatz nur mit Bewilligung der ESTV; der Vorschlag 5.3 % ist bitte mit der ESTV-Verfügung zu prüfen. Fitness-Abos, Kurse, Sauna und Solarium: Normalsatz 8.1 % (MWST-Branchen-Info 24 Sport). Der Satz kommt aus der Vertragsart bzw. der Rechnungsposition.</div>
+      <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+    {% for key, lab in [('mwst_pflichtig', 'MWST-Pflicht'), ('abrechnungsart', 'Abrechnungsart'), ('mwst_methode', 'Methode')] %}
+      {% if verlauf[key] %}<div class="small text-muted mt-2">{{ lab }}: {% for e in verlauf[key] %}ab {{ e.ab }} «{{ e.wert }}»{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+    {% endfor %}
+  </section>
+
+  <section class="bl-tile span-6" aria-labelledby="k-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="k-title">Konten der Auto-Buchungen</h2><span class="bl-tile-icon">{{ ui.icon('database') }}</span></div>
+    <form method="post" action="/buchhaltung/einstellungen/konten" class="row g-3">
+      {% for key, lab in konto_felder %}
+      <div class="col-md-6"><label class="form-label" for="k-{{ key }}">{{ lab }}</label>
+        <select class="form-select" id="k-{{ key }}" name="{{ key }}">
+          {% for nr, k in konten.items() if k.aktiv %}<option value="{{ nr }}" {{ 'selected' if nr == einst[key] }}>{{ nr }} {{ k.bezeichnung[:40] }}</option>{% endfor %}
+        </select></div>
+      {% endfor %}
+      <div class="col-12 small text-muted">Eine Änderung bucht die Auto-Buchungen offener Perioden um (Storno + Neubuchung); gesperrte Perioden bleiben unverändert. Abo-Vorauszahlungen alternativ auf 2300 (passive Rechnungsabgrenzungen).</div>
+      <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,63 @@
+{# Bodyline UI-Bausteine. Import: {% import "_ui.html" as ui %} #}
+
+{% macro icon(name, cls="", label=None) -%}
+<svg class="bl-icon {{ cls }}"{% if label %} role="img" aria-label="{{ label }}"{% else %} aria-hidden="true"{% endif %}><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro initials(person) -%}
+{%- set v = (person.vorname or '')[:1] -%}
+{%- set n = (person.nachname or person.firma or person.username or '?')[:1] -%}
+{{ (v ~ n) | upper }}
+{%- endmacro %}
+
+{% macro avatar(person, size="", photo_url=None) -%}
+{%- set url = photo_url or (('/' ~ person.photo_path) if person and person.photo_path else None) -%}
+<span class="bl-avatar {{ size }}">
+  {%- if url %}<img src="{{ url }}" alt="" loading="lazy">{% else %}{{ initials(person) }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro page_head(title, eyebrow=None, subtitle=None, eyebrow_icon=None) -%}
+<header class="bl-page-head">
+  <div>
+    {% if eyebrow %}<div class="bl-eyebrow">{% if eyebrow_icon %}{{ icon(eyebrow_icon, 'bl-icon-sm') }}{% endif %}{{ eyebrow }}</div>{% endif %}
+    <h1 class="bl-title">{{ title }}</h1>
+    {% if subtitle %}<p class="bl-subtitle">{{ subtitle }}</p>{% endif %}
+  </div>
+  {% if caller is defined %}<div class="bl-page-actions">{{ caller() }}</div>{% endif %}
+</header>
+{%- endmacro %}
+
+{% macro stat(value, label, icon_name=None, tone="", unit=None) -%}
+<div class="d-flex align-items-start justify-content-between gap-3">
+  <div>
+    <div class="bl-stat-value">{{ value }}{% if unit %}<span class="bl-stat-unit">{{ unit }}</span>{% endif %}</div>
+    <div class="bl-stat-label">{{ label }}</div>
+  </div>
+  {% if icon_name %}<span class="bl-tile-icon {{ ('is-' ~ tone) if tone else '' }}">{{ icon(icon_name) }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro empty(title, text=None, icon_name="sparkles") -%}
+<div class="bl-empty">
+  <span class="bl-tile-icon">{{ icon(icon_name, 'bl-icon-lg') }}</span>
+  <h3>{{ title }}</h3>
+  {% if text %}<p class="mb-0">{{ text }}</p>{% endif %}
+  {% if caller is defined %}<div class="mt-3">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Rechnungsstatus → Text + Ton #}
+{% macro invoice_status(status) -%}
+{%- set map = {
+  'draft': ('Entwurf', 'is-muted'), 'sent': ('Offen', 'is-info'), 'partial': ('Teilbezahlt', 'is-warning'),
+  'paid': ('Bezahlt', 'is-success'), 'overdue': ('Überfällig', 'is-danger'), 'cancelled': ('Storniert', 'is-muted')
+} -%}
+{%- set s = map.get(status, (status, 'is-muted')) -%}
+<span class="bl-status {{ s[1] }}">{{ s[0] }}</span>
+{%- endmacro %}
+
+{% macro chf(amount) -%}
+{%- set a = amount or 0 -%}
+CHF {{ "{:,.2f}".format(a).replace(",", "'") }}
+{%- endmacro %}

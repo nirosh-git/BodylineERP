@@ -1,80 +1,95 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Präsenzliste – Bodyline{% endblock %}
-{% block breadcrumb %}<li class="breadcrumb-item active">Präsenzliste</li>{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/reports/statistics">Statistik</a></li>
+<li class="breadcrumb-item active">Präsenzliste</li>
+{% endblock %}
 
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Präsenzliste (Krankenkassen)</h2>
-    <button onclick="window.print()" class="btn btn-outline-secondary">&#x1F5A8; Drucken</button>
-</div>
-
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body py-2">
-        <form method="GET" class="d-flex gap-2 align-items-center">
-            <label class="fw-semibold small">Von:</label>
-            <input type="date" name="date_from" class="form-control form-control-sm"
-                   value="{{ date_from }}" style="width:auto;">
-            <label class="fw-semibold small">Bis:</label>
-            <input type="date" name="date_to" class="form-control form-control-sm"
-                   value="{{ date_to }}" style="width:auto;">
-            <button type="submit" class="btn btn-sm btn-primary">Anzeigen</button>
-        </form>
-    </div>
-</div>
-
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white">
-        <div class="fw-bold">BODYLINE Fitness Center</div>
-        <div class="small text-muted">Präsenzliste {{ date_from }} bis {{ date_to }}</div>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-bordered table-sm align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>Datum</th>
-                        <th>Mitglied</th>
-                        <th>EDV-Nr</th>
-                        <th>Eintritt</th>
-                        <th>Austritt</th>
-                        <th>Dauer (Min)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for ci in checkins %}
-                    <tr>
-                        <td>{{ ci.checkin_time.strftime('%d.%m.%Y') }}</td>
-                        <td class="fw-semibold">{{ ci.member.full_name if ci.member else '—' }}</td>
-                        <td class="text-muted small">{{ ci.member_id }}</td>
-                        <td>{{ ci.checkin_time.strftime('%H:%M') }}</td>
-                        <td>{{ ci.checkout_time.strftime('%H:%M') if ci.checkout_time else '—' }}</td>
-                        <td>{{ ci.duration_minutes|int if ci.duration_minutes else '—' }}</td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">Keine Einträge im gewählten Zeitraum</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                {% if checkins %}
-                <tfoot class="table-light">
-                    <tr>
-                        <td colspan="4" class="fw-semibold">Total Besuche: {{ checkins|length }}</td>
-                        <td colspan="2" class="fw-semibold">
-                            Ø Dauer: {{ (checkins|selectattr('duration_minutes')|map(attribute='duration_minutes')|list|sum / [checkins|selectattr('duration_minutes')|list|length, 1]|max)|int }} Min
-                        </td>
-                    </tr>
-                </tfoot>
-                {% endif %}
-            </table>
-        </div>
-    </div>
-</div>
-
+{% block head %}
 <style>
+/* Druck: Liste auf weissem Papier mit hellen Tokens (nur Primitive aus bodyline.css) */
 @media print {
-    .sidebar, .navbar, .btn, form { display: none !important; }
-    .card { box-shadow: none !important; border: 1px solid #ccc !important; }
+  .bl-crumbs, .bl-toolbar { display: none !important; }
+  .bl-print-sheet {
+    --text: var(--ink-900); --text-muted: var(--ink-500); --text-subtle: var(--ink-500);
+    --border: var(--ink-200); --surface-1: transparent; --surface-2: transparent;
+    color: var(--text); background: transparent !important;
+  }
 }
 </style>
+{% endblock %}
+
+{% block content %}
+{% set from_ch = date_from.split('-') | reverse | join('.') %}
+{% set to_ch = date_to.split('-') | reverse | join('.') %}
+{% set with_dur = checkins | selectattr('duration_minutes') | list %}
+{% set avg_dur = ((with_dur | map(attribute='duration_minutes') | sum) / ([with_dur | length, 1] | max)) | int %}
+
+{% call ui.page_head('Präsenzliste', eyebrow='Krankenkassen', subtitle=from_ch ~ ' bis ' ~ to_ch ~ ' · ' ~ (checkins | length) ~ ' Besuche', eyebrow_icon='list') %}
+  <button type="button" onclick="window.print()" class="btn btn-outline-secondary">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+
+<form method="GET" class="bl-toolbar align-items-end" aria-label="Zeitraum wählen">
+    <div>
+        <label class="form-label" for="pl-from">Von</label>
+        <input type="date" id="pl-from" name="date_from" class="form-control" value="{{ date_from }}" required>
+    </div>
+    <div>
+        <label class="form-label" for="pl-to">Bis</label>
+        <input type="date" id="pl-to" name="date_to" class="form-control" value="{{ date_to }}" required>
+    </div>
+    <button type="submit" class="btn btn-primary">{{ ui.icon('filter') }} Anzeigen</button>
+</form>
+
+<section class="bl-tile p-0 bl-print-sheet" aria-labelledby="pl-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 px-4 pt-4 pb-3">
+        <div>
+            <div class="bl-eyebrow">BODYLINE Fitness Center</div>
+            <h2 class="bl-title h4 mb-0" id="pl-title">Präsenzliste {{ from_ch }} – {{ to_ch }}</h2>
+        </div>
+        {% if checkins %}
+        <div class="d-flex gap-4 text-end">
+            <div><div class="bl-stat-value" style="font-size: 1.8rem;">{{ checkins | length }}</div><div class="small text-muted">Besuche</div></div>
+            <div><div class="bl-stat-value" style="font-size: 1.8rem;">{{ avg_dur }}<span class="bl-stat-unit">Min</span></div><div class="small text-muted">Ø Dauer</div></div>
+        </div>
+        {% endif %}
+    </div>
+    {% if checkins %}
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Datum</th>
+                    <th>Mitglied</th>
+                    <th>Nr.</th>
+                    <th>Eintritt</th>
+                    <th>Austritt</th>
+                    <th class="text-end">Dauer (Min)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ci in checkins %}
+                <tr>
+                    <td class="tabular">{{ ci.checkin_time.strftime('%d.%m.%Y') }}</td>
+                    <td class="fw-semibold">{{ ci.member.full_name if ci.member else '–' }}</td>
+                    <td class="text-muted tabular">{{ ci.member_id }}</td>
+                    <td class="tabular">{{ ci.checkin_time.strftime('%H:%M') }}</td>
+                    <td class="tabular">{{ ci.checkout_time.strftime('%H:%M') if ci.checkout_time else '–' }}</td>
+                    <td class="text-end tabular">{{ ci.duration_minutes | int if ci.duration_minutes else '–' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="fw-semibold">
+                    <td colspan="4">Total Besuche: {{ checkins | length }}</td>
+                    <td colspan="2" class="text-end">Ø Dauer: {{ avg_dur }} Min</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    {% else %}
+    {{ ui.empty('Keine Einträge', 'Im gewählten Zeitraum gibt es keine abgeschlossenen Besuche.', 'list') }}
+    {% endif %}
+</section>
 {% endblock %}

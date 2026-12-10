@@ -1,94 +1,104 @@
 {% extends "base.html" %}
-{% block title %}Wer ist anwesend – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Live im Studio – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item active">Wer ist anwesend</li>
+<li class="breadcrumb-item active">Live im Studio</li>
 {% endblock %}
 
+{% block head %}
+<style>
+/* Seiteneigene Regeln: Live-Wand (nur Tokens) */
+.bl-live-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-4); }
+.bl-live-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-5) var(--space-4) var(--space-4); }
+.bl-live-card .bl-avatar { box-shadow: 0 0 0 3px var(--success-soft), 0 0 0 4px var(--bs-success-border-subtle); margin-bottom: var(--space-2); }
+.bl-live-card.is-long { border-color: var(--bs-warning-border-subtle); }
+.bl-live-card.is-long .bl-avatar { box-shadow: 0 0 0 3px var(--warning-soft), 0 0 0 4px var(--bs-warning-border-subtle); }
+.bl-live-card .bl-person-name { max-width: 100%; }
+.bl-live-dur { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; line-height: 1; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.bl-live-card form { margin-top: auto; width: 100%; padding-top: var(--space-3); }
+</style>
+{% endblock %}
+
+{% macro dauer(min) -%}
+{%- if min >= 60 -%}{{ min // 60 }} h {{ '%02d' % (min % 60) }}{%- else -%}{{ min }} Min{%- endif -%}
+{%- endmacro %}
+
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">&#x1F7E2; Wer ist anwesend</h2>
-    <div class="d-flex gap-2">
-        <span class="badge bg-success fs-6 px-3 py-2">{{ present|length }} Person(en) anwesend</span>
-        <a href="/checkin/history" class="btn btn-outline-secondary btn-sm">Verlauf</a>
-        <a href="/checkin/terminal" class="btn btn-primary btn-sm">Terminal</a>
+{% set ns = namespace(total=0, long=0) %}
+{% for ci in present %}
+  {% set d = ((now - ci.checkin_time).total_seconds() // 60) | int %}
+  {% set ns.total = ns.total + d %}
+  {% if d > 55 %}{% set ns.long = ns.long + 1 %}{% endif %}
+{% endfor %}
+{% set avg_min = ((ns.total / (present | length)) | round | int) if present else 0 %}
+
+{% call ui.page_head('Live im Studio', eyebrow='Check-in', subtitle='Wer gerade trainiert – die Ansicht aktualisiert sich alle 30 Sekunden.', eyebrow_icon='activity') %}
+  <a href="/checkin/history" class="btn btn-outline-secondary">{{ ui.icon('clock') }} Verlauf</a>
+  <a href="/checkin/terminal" target="_blank" rel="noopener" class="btn btn-primary">{{ ui.icon('scan') }} Kiosk</a>
+{% endcall %}
+
+<div class="bl-bento mb-4">
+    <section class="bl-tile is-hero span-6" aria-labelledby="live-count-label">
+        <div class="bl-eyebrow">{{ ui.icon('clock', 'bl-icon-sm') }}Stand {{ now.strftime('%H:%M:%S') }}</div>
+        <div class="bl-stat-value mt-2" style="font-size: clamp(3.5rem, 2.5rem + 4vw, 6rem);">{{ present | length }}</div>
+        <div class="bl-stat-label d-flex align-items-center gap-2" id="live-count-label">
+            <span class="bl-live-dot" aria-hidden="true"></span>
+            {{ 'Mitglied' if present | length == 1 else 'Mitglieder' }} jetzt im Studio
+        </div>
+    </section>
+    <div class="bl-tile span-3">
+        {{ ui.stat(avg_min if present else '–', 'Ø Aufenthalt bisher', 'clock', 'info', 'Min' if present else None) }}
+    </div>
+    <div class="bl-tile span-3">
+        {{ ui.stat(ns.long, 'Länger als 55 Min', 'alert', 'warning' if ns.long else '') }}
     </div>
 </div>
 
-<div class="card border-0 shadow-sm">
-    <div class="card-body p-0">
-        {% if present %}
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>Foto</th>
-                        <th>Mitglied</th>
-                        <th>EDV-Nr</th>
-                        <th>Eingecheckt um</th>
-                        <th>Dauer</th>
-                        <th>Aktionen</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for ci in present %}
-                    {% set duration = (now - ci.checkin_time).total_seconds() // 60 %}
-                    <tr {% if duration > 55 %}class="table-warning"{% endif %}>
-                        <td>
-                            {% if ci.member and ci.member.photo_path %}
-                            <img src="/{{ ci.member.photo_path }}" class="rounded-circle" width="40" height="40"
-                                 style="object-fit:cover;" onerror="this.src='/static/img/no-photo.svg'">
-                            {% else %}
-                            <div class="bg-secondary rounded-circle d-flex align-items-center justify-content-center text-white"
-                                 style="width:40px;height:40px;font-size:1.2rem;">&#x1F464;</div>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if ci.member %}
-                            <a href="/members/{{ ci.member_id }}" class="fw-semibold text-decoration-none">
-                                {{ ci.member.full_name }}
-                            </a>
-                            {% else %}
-                            <span class="text-muted">ID {{ ci.member_id }}</span>
-                            {% endif %}
-                        </td>
-                        <td class="text-muted">{{ ci.member_id }}</td>
-                        <td>{{ ci.checkin_time.strftime('%H:%M:%S') }}</td>
-                        <td>
-                            <span class="badge {% if duration > 55 %}bg-warning text-dark{% elif duration > 45 %}bg-info{% else %}bg-light text-dark{% endif %}">
-                                {{ duration|int }} Min
-                            </span>
-                        </td>
-                        <td>
-                            <form method="POST" action="/checkin/manual-checkout/{{ ci.id }}" class="d-inline">
-                                <button type="submit" class="btn btn-sm btn-outline-danger"
-                                        onclick="return confirm('Mitglied auschecken?')">
-                                    Auschecken
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+{% if present %}
+<div class="bl-live-wall" role="list" aria-label="Anwesende Mitglieder">
+    {% for ci in present %}
+    {% set duration = ((now - ci.checkin_time).total_seconds() // 60) | int %}
+    {% set tone = 'is-warning' if duration > 55 else ('is-info' if duration > 45 else 'is-success') %}
+    <article class="bl-tile bl-live-card {{ 'is-long' if duration > 55 }}" role="listitem">
+        {% if ci.member %}
+        <a href="/members/{{ ci.member_id }}" class="d-flex flex-column align-items-center gap-2 min-w-0 w-100 text-decoration-none">
+            {{ ui.avatar(ci.member, 'lg') }}
+            <span class="bl-person-name d-block">{{ ci.member.full_name }}</span>
+        </a>
         {% else %}
-        <div class="text-center py-5 text-muted">
-            <div style="font-size:3rem;">&#x1F3CB;</div>
-            <h5 class="mt-2">Niemand anwesend</h5>
-            <p>Aktuell sind keine Mitglieder eingecheckt.</p>
-        </div>
+        {{ ui.avatar(None, 'lg') }}
+        <span class="bl-person-name d-block text-muted">Unbekannt</span>
         {% endif %}
-    </div>
+        <span class="bl-person-meta">EDV {{ ci.member_id }} · seit {{ ci.checkin_time.strftime('%H:%M') }} Uhr</span>
+        <div class="bl-live-dur mt-1">{{ dauer(duration) }}</div>
+        <span class="bl-status {{ tone }}">
+            {%- if duration > 55 %}lange im Studio{% elif duration > 45 %}bald eine Stunde{% else %}im Studio{% endif -%}
+        </span>
+        <form method="POST" action="/checkin/manual-checkout/{{ ci.id }}">
+            <button type="submit" class="btn btn-sm btn-outline-danger w-100"
+                    onclick="return confirm('Mitglied auschecken?')">
+                {{ ui.icon('logout') }} Auschecken
+            </button>
+        </form>
+    </article>
+    {% endfor %}
 </div>
 
-<div class="mt-3 text-muted small">
-    Gelb markiert: Mitglieder die seit über 55 Minuten anwesend sind (Auto-Checkout nach 60 Min.)
-</div>
+<p class="mt-3 text-muted small d-flex align-items-center gap-2">
+    {{ ui.icon('info', 'bl-icon-sm') }} Orange umrandet: seit über 55 Minuten im Studio.
+</p>
+{% else %}
+<section class="bl-tile">
+    {% call ui.empty('Niemand im Studio', 'Sobald jemand am Kiosk eincheckt, erscheint er hier.', 'dumbbell') %}
+        <a href="/checkin/terminal" target="_blank" rel="noopener" class="btn btn-outline-secondary">{{ ui.icon('scan') }} Kiosk öffnen</a>
+    {% endcall %}
+</section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
-// Auto-refresh every 30 seconds
+// Automatisch alle 30 Sekunden neu laden
 setTimeout(() => location.reload(), 30000);
 </script>
 {% endblock %}

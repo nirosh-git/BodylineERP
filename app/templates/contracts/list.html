@@ -1,84 +1,140 @@
 {% extends "base.html" %}
-{% block title %}Mitgliederverträge – Bodyline{% endblock %}
-{% block breadcrumb %}<li class="breadcrumb-item active">Mitgliederverträge</li>{% endblock %}
+{% import "_ui.html" as ui %}
+{% import "contracts/_macros.html" as cm %}
+{% block title %}Verträge – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Verträge</li>{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Mitgliederverträge</h2>
-    <a href="/contracts/new" class="btn btn-primary">&#x2795; Neuer Vertrag</a>
+{# Zähler je Status für die Filter-Chips #}
+{% set counts = {'active': 0, 'paused': 0, 'planned': 0, 'expired': 0, 'ended': 0} %}
+{% for c in contracts %}{% set k = cm.status_key(c, today) | trim %}{% set _ = counts.update({k: counts[k] + 1}) %}{% endfor %}
+
+{% call ui.page_head('Verträge', eyebrow='Mitgliedschaften', eyebrow_icon='contract',
+                     subtitle=(contracts | length) ~ ' Vertr' ~ ('ag' if contracts | length == 1 else 'äge') ~ (' für «' ~ search ~ '»' if search else '') ~ ' · ' ~ counts.active ~ ' aktiv') %}
+  <a href="/contracts/types" class="btn btn-outline-secondary">{{ ui.icon('layers') }} Vertragsarten</a>
+  <a href="/contracts/new" class="btn btn-primary">{{ ui.icon('plus') }} Vertrag erfassen</a>
+{% endcall %}
+
+<div class="bl-toolbar">
+  <form method="GET" action="/contracts/" class="bl-search" role="search">
+    {{ ui.icon('search') }}
+    <input type="search" name="search" class="form-control" placeholder="Mitglied suchen …"
+           value="{{ search }}" aria-label="Mitglied suchen">
+  </form>
+  {% if search %}
+  <a href="/contracts/" class="btn btn-ghost btn-sm">{{ ui.icon('x', 'bl-icon-sm') }} Zurücksetzen</a>
+  {% endif %}
+  {% if contracts %}
+  <div class="d-flex flex-wrap gap-2" role="group" aria-label="Nach Status filtern">
+    <button type="button" class="bl-chip active" data-filter="" aria-pressed="true">Alle <span class="tabular">{{ contracts | length }}</span></button>
+    {% for key in ['active', 'paused', 'planned', 'expired', 'ended'] if counts[key] %}
+    <button type="button" class="bl-chip" data-filter="{{ key }}" aria-pressed="false">{{ cm.status_label(key) }} <span class="tabular">{{ counts[key] }}</span></button>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body py-2">
-        <form method="GET" class="d-flex gap-2">
-            <input type="text" name="search" class="form-control form-control-sm"
-                   placeholder="Mitglied suchen..." value="{{ search }}">
-            <button type="submit" class="btn btn-sm btn-primary">Suchen</button>
-            {% if search %}<a href="/contracts/" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>{% endif %}
-        </form>
-    </div>
+<div class="bl-tile p-0">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" id="contracts-table">
+      <thead>
+        <tr>
+          <th>Mitglied</th>
+          <th>Vertragsart</th>
+          <th>Laufzeit</th>
+          <th>Time-Stop</th>
+          <th class="text-end">Preis</th>
+          <th>Status</th>
+          <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in contracts %}
+        <tr data-status="{{ cm.status_key(c, today) | trim }}">
+          <td>
+            {% if c.member %}
+            <a href="/members/{{ c.member_id }}" class="bl-person">
+              {{ ui.avatar(c.member, 'sm') }}
+              <span class="min-w-0">
+                <span class="bl-person-name d-block">{{ c.member.full_name }}</span>
+                {% if c.member.kundennummer %}<span class="bl-person-meta">Nr. {{ c.member.kundennummer }}</span>{% endif %}
+              </span>
+            </a>
+            {% else %}<span class="text-muted">–</span>{% endif %}
+          </td>
+          <td>
+            <a href="/contracts/{{ c.id }}">{{ c.contract_type.name if c.contract_type else 'Vertrag #' ~ c.id }}</a>
+            {% if c.contract_type %}<div class="bl-person-meta">{{ c.contract_type.duration_months }} Monate</div>{% endif %}
+          </td>
+          <td class="tabular small">
+            {{ c.start_date.strftime('%d.%m.%Y') }} – {{ c.end_date.strftime('%d.%m.%Y') if c.end_date else 'unbefristet' }}
+          </td>
+          <td class="tabular small">
+            {% if c.paused_from and c.paused_to %}
+            <span class="d-inline-flex align-items-center gap-1 {{ 'text-warning' if c.is_currently_paused else 'text-muted' }}">
+              {{ ui.icon('pause', 'bl-icon-sm') }}{{ c.paused_from.strftime('%d.%m.') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
+            </span>
+            {% else %}<span class="text-muted">–</span>{% endif %}
+          </td>
+          <td class="text-end tabular">{{ c.contract_type.price | chf if c.contract_type else '–' }}</td>
+          <td>{{ cm.status(c, today) }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex gap-1">
+              <a href="/contracts/{{ c.id }}/edit" class="bl-icon-btn" aria-label="Vertrag bearbeiten" title="Bearbeiten">{{ ui.icon('edit') }}</a>
+              {% if c.is_active %}
+              <form method="POST" action="/contracts/{{ c.id }}/terminate" class="d-inline">
+                <button type="submit" class="bl-icon-btn text-danger" aria-label="Vertrag beenden" title="Beenden"
+                        onclick="return confirm('Vertrag beenden?')">{{ ui.icon('x-circle') }}</button>
+              </form>
+              {% endif %}
+              <a href="/contracts/{{ c.id }}" class="bl-icon-btn" aria-label="Vertrag öffnen" title="Öffnen">{{ ui.icon('chevron-right') }}</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="7">
+            {% if search %}
+            {{ ui.empty('Keine Treffer', 'Für «' ~ search ~ '» wurde kein Vertrag gefunden.', 'search') }}
+            {% else %}
+            {% call ui.empty('Noch keine Verträge', 'Erfasse den ersten Mitgliedervertrag.', 'contract') %}
+              <a href="/contracts/new" class="btn btn-primary">{{ ui.icon('plus') }} Vertrag erfassen</a>
+            {% endcall %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        <tr id="filter-empty" hidden>
+          <td colspan="7" class="text-center text-muted py-4">Keine Verträge mit diesem Status.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </div>
+{% endblock %}
 
-<div class="card border-0 shadow-sm">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>Mitglied</th>
-                        <th>Vertragsart</th>
-                        <th>Von</th>
-                        <th>Bis</th>
-                        <th>Preis</th>
-                        <th>Time-Stop</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for c in contracts %}
-                    <tr>
-                        <td>
-                            <a href="/members/{{ c.member_id }}" class="fw-semibold text-decoration-none">
-                                {{ c.member.full_name if c.member else '—' }}
-                            </a>
-                        </td>
-                        <td>{{ c.contract_type.name if c.contract_type else '—' }}</td>
-                        <td class="small">{{ c.start_date.strftime('%d.%m.%Y') }}</td>
-                        <td class="small">{{ c.end_date.strftime('%d.%m.%Y') if c.end_date else '∞' }}</td>
-                        <td class="small">CHF {{ "%.2f"|format(c.contract_type.price) if c.contract_type else '—' }}</td>
-                        <td class="small text-muted">
-                            {% if c.paused_from and c.paused_to %}
-                            {{ c.paused_from.strftime('%d.%m') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
-                            {% else %}—{% endif %}
-                        </td>
-                        <td>
-                            {% if not c.is_active %}
-                            <span class="badge bg-secondary">Beendet</span>
-                            {% elif c.is_currently_paused %}
-                            <span class="badge bg-warning text-dark">Pausiert</span>
-                            {% elif c.is_valid %}
-                            <span class="badge bg-success">Aktiv</span>
-                            {% else %}
-                            <span class="badge bg-danger">Abgelaufen</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div class="d-flex gap-1">
-                                <a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F;</a>
-                                <form method="POST" action="/contracts/{{ c.id }}/terminate" class="d-inline">
-                                    <button type="submit" class="btn btn-xs btn-outline-danger"
-                                            onclick="return confirm('Vertrag beenden?')" {% if not c.is_active %}disabled{% endif %}>&#x2716;</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr><td colspan="8" class="text-center text-muted py-4">Keine Verträge gefunden</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
+{% block scripts %}
+<script>
+/* Status-Chips: filtert die geladenen Zeilen clientseitig */
+(function () {
+  const chips = document.querySelectorAll('.bl-chip[data-filter]');
+  const rows = document.querySelectorAll('#contracts-table tbody tr[data-status]');
+  const none = document.getElementById('filter-empty');
+  chips.forEach(chip => chip.addEventListener('click', () => {
+    const f = chip.dataset.filter;
+    chips.forEach(c => {
+      const on = c === chip;
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    let shown = 0;
+    rows.forEach(r => {
+      const ok = !f || r.dataset.status === f;
+      r.hidden = !ok;
+      if (ok) shown++;
+    });
+    none.hidden = shown > 0;
+  }));
+})();
+</script>
 {% endblock %}

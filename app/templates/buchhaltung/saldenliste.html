@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Saldenliste – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Saldenliste</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Saldenliste', eyebrow='Buchhaltung', subtitle=sl.von.strftime('%d.%m.%Y') ~ ' – ' ~ sl.bis.strftime('%d.%m.%Y'), eyebrow_icon='layers') %}
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+{% set aktiv = 'saldenliste' %}{% include "buchhaltung/_nav.html" %}
+<form method="get" class="bl-toolbar d-print-none" aria-label="Zeitraum">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-von">Von</label><input type="date" id="f-von" name="von" value="{{ sl.von }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-bis">Bis</label><input type="date" id="f-bis" name="bis" value="{{ sl.bis }}" class="form-control"></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+{% if sl.differenz %}<div class="alert alert-danger">{{ ui.icon('alert') }} Soll und Haben weichen um {{ sl.differenz | chf }} ab.</div>{% endif %}
+<div class="bl-tile p-0">
+  {% if sl.zeilen %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Konto</th><th>Bezeichnung</th><th class="text-end">Anfangssaldo</th><th class="text-end">Soll</th><th class="text-end">Haben</th><th class="text-end">Endsaldo</th></tr></thead>
+    <tbody>
+    {% for z in sl.zeilen %}
+    <tr data-href="/buchhaltung/konten/{{ z.nr }}?von={{ sl.von }}&bis={{ sl.bis }}">
+      <td class="fw-semibold tabular"><a href="/buchhaltung/konten/{{ z.nr }}?von={{ sl.von }}&bis={{ sl.bis }}">{{ z.nr }}</a></td><td>{{ z.bezeichnung }}</td>
+      <td class="text-end tabular">{{ z.anfang | chf }}</td><td class="text-end tabular">{{ z.soll | chf }}</td>
+      <td class="text-end tabular">{{ z.haben | chf }}</td><td class="text-end tabular fw-semibold">{{ z.ende | chf }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="3" class="fw-bold">Total</td><td class="text-end tabular fw-bold">{{ sl.total_soll | chf }}</td><td class="text-end tabular fw-bold">{{ sl.total_haben | chf }}</td>
+      <td class="text-end">{% if not sl.differenz %}<span class="bl-status is-success">ausgeglichen</span>{% endif %}</td></tr></tfoot>
+  </table></div>
+  {% else %}{{ ui.empty('Keine Buchungen', 'In diesem Zeitraum gibt es keine Buchungen.', 'layers') }}{% endif %}
+</div>
+<p class="small text-muted mt-2">Saldo = Soll − Haben (Passiven und Ertrag erscheinen negativ). Anfangssaldo nur für Bilanzkonten.</p>
+{% endblock %}

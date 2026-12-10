@@ -1,116 +1,118 @@
 {% extends "base.html" %}
-{% block title %}Zahlung abgeschlossen – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Vertrag erfasst – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/contracts/" class="text-decoration-none">Verträge</a></li>
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
 <li class="breadcrumb-item active">Zahlung</li>
 {% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-8">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center py-5">
-                <div class="fs-1 mb-3">&#x2705;</div>
-                <h3 class="fw-bold text-success mb-3">Vertrag erfolgreich angelegt!</h3>
+<div class="bl-bento bl-stagger">
 
-                <div class="alert alert-light border mx-auto" style="max-width:500px;">
-                    <table class="table table-borderless mb-0 text-start">
-                        <tr>
-                            <td class="fw-semibold text-muted" style="width:40%;">Mitglied</td>
-                            <td>{{ member.full_name if member else '—' }}</td>
-                        </tr>
-                        <tr>
-                            <td class="fw-semibold text-muted">Vertrag</td>
-                            <td>{{ ctype.name if ctype else '—' }}</td>
-                        </tr>
-                        <tr>
-                            <td class="fw-semibold text-muted">Betrag</td>
-                            <td class="fw-bold">CHF {{ "%.2f"|format(ctype.price) }}</td>
-                        </tr>
-                        <tr>
-                            <td class="fw-semibold text-muted">Zahlungsmethode</td>
-                            <td>
-                                {% if payment_method == 'Bar' %}
-                                    <span class="badge bg-success">Bar bezahlt</span>
-                                {% elif payment_method == 'Karte' %}
-                                    <span class="badge bg-info text-dark">Karte bezahlt</span>
-                                {% else %}
-                                    <span class="badge bg-warning text-dark">{{ payment_method }}</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td class="fw-semibold text-muted">Laufzeit</td>
-                            <td>{{ contract.start_date.strftime('%d.%m.%Y') }} – {{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else 'unbefristet' }}</td>
-                        </tr>
-                    </table>
-                </div>
-
-                {% if invoices %}
-                <div class="mt-4 text-start mx-auto" style="max-width:600px;">
-                    <h5 class="fw-bold mb-3">
-                        {% if invoices|length == 1 %}
-                            Rechnung erstellt
-                        {% else %}
-                            {{ invoices|length }} Rechnungen erstellt (Ratenzahlung)
-                        {% endif %}
-                    </h5>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover">
-                            <thead class="table-dark">
-                                <tr>
-                                    <th>Rechnungs-Nr</th>
-                                    <th>Fällig am</th>
-                                    <th class="text-end">Betrag CHF</th>
-                                    <th>Status</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for inv in invoices %}
-                                <tr>
-                                    <td>
-                                        <a href="/invoices/{{ inv.id }}" class="fw-semibold text-decoration-none">
-                                            {{ inv.invoice_nr }}
-                                        </a>
-                                    </td>
-                                    <td>{{ inv.due_date.strftime('%d.%m.%Y') if inv.due_date else '—' }}</td>
-                                    <td class="text-end fw-bold">{{ "%.2f"|format(inv.total) }}</td>
-                                    <td><span class="badge bg-info text-dark">Offen</span></td>
-                                    <td>
-                                        <a href="/invoices/{{ inv.id }}/pdf" class="btn btn-xs btn-outline-primary" target="_blank">
-                                            PDF
-                                        </a>
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="alert alert-info">
-                        <strong>Hinweis:</strong> Die Rechnungen sind unter
-                        <a href="/invoices/?status=sent" class="fw-bold">Rechnungen &rarr; Offen</a>
-                        sichtbar und bleiben offen bis sie als bezahlt markiert werden
-                        oder per Bankauszug-Import abgeglichen werden.
-                    </div>
-                </div>
-                {% endif %}
-
-                <div class="mt-4 d-flex gap-3 justify-content-center">
-                    <a href="/members/{{ member.id if member else '' }}" class="btn btn-primary px-4">
-                        Zum Mitglied
-                    </a>
-                    <a href="/contracts/" class="btn btn-outline-secondary px-4">
-                        Alle Verträge
-                    </a>
-                    {% if invoices %}
-                    <a href="/invoices/?status=sent" class="btn btn-outline-warning px-4">
-                        Offene Rechnungen
-                    </a>
-                    {% endif %}
-                </div>
-            </div>
+  {# ── Erfolg ── #}
+  <section class="bl-tile is-hero span-12" aria-labelledby="done-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-4">
+      <div class="d-flex align-items-start gap-3 min-w-0">
+        <span class="bl-tile-icon is-success">{{ ui.icon('check-circle', 'bl-icon-lg') }}</span>
+        <div class="min-w-0">
+          <div class="bl-eyebrow">Vertrag #{{ contract.id }}</div>
+          <h1 class="bl-title" id="done-title">Vertrag erfasst</h1>
+          <p class="bl-subtitle">{{ ctype.name if ctype else 'Vertrag' }} für {{ member.full_name if member else '–' }}</p>
         </div>
+      </div>
+      <div class="text-end">
+        <div class="bl-stat-value">{{ ctype.price | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
+        <div class="bl-stat-label">
+          {% if paid_now %}<span class="bl-status is-success">Bezahlt · {{ payment_method }}</span>
+          {% else %}<span class="bl-status is-warning">{{ payment_method }}</span>{% endif %}
+        </div>
+      </div>
     </div>
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      {% if paid_now and invoices %}
+      <a href="/invoices/{{ invoices[0].id }}/pdf" class="btn btn-primary" target="_blank" rel="noopener">{{ ui.icon('printer') }} Quittung</a>
+      <a href="/members/{{ member.id if member else '' }}" class="btn btn-outline-secondary">{{ ui.icon('user') }} Zum Mitglied</a>
+      {% else %}
+      <a href="/members/{{ member.id if member else '' }}" class="btn btn-primary">{{ ui.icon('user') }} Zum Mitglied</a>
+      {% endif %}
+      <a href="/contracts/" class="btn btn-outline-secondary">{{ ui.icon('contract') }} Alle Verträge</a>
+      {% if invoices and not paid_now %}
+      <a href="/invoices/?status=sent" class="btn btn-outline-secondary">{{ ui.icon('receipt') }} Offene Rechnungen</a>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ── Eckdaten ── #}
+  <section class="bl-tile {{ 'span-4' if invoices else 'span-12' }}" aria-labelledby="facts-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="facts-title">Eckdaten</h2>
+      <span class="bl-tile-icon">{{ ui.icon('contract') }}</span>
+    </div>
+    <ul class="bl-feed">
+      <li>
+        <span class="text-muted flex-grow-1">Mitglied</span>
+        {% if member %}
+        <a href="/members/{{ member.id }}" class="bl-person">{{ ui.avatar(member, 'sm') }}<span class="bl-person-name">{{ member.full_name }}</span></a>
+        {% else %}<span>–</span>{% endif %}
+      </li>
+      <li><span class="text-muted flex-grow-1">Vertrag</span><span class="fw-semibold">{{ ctype.name if ctype else '–' }}</span></li>
+      <li><span class="text-muted flex-grow-1">Betrag</span><span class="fw-semibold tabular">{{ ctype.price | chf }}</span></li>
+      <li><span class="text-muted flex-grow-1">Zahlungsart</span><span>{{ payment_method }}</span></li>
+      <li>
+        <span class="text-muted flex-grow-1">Laufzeit</span>
+        <span class="tabular">{{ contract.start_date.strftime('%d.%m.%Y') }} – {{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else 'unbefristet' }}</span>
+      </li>
+    </ul>
+  </section>
+
+  {# ── Erstellte Rechnungen ── #}
+  {% if invoices %}
+  <section class="bl-tile span-8 p-0" aria-labelledby="inv-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2">
+      <h2 class="bl-tile-title" id="inv-title">
+        {% if paid_now %}Bezahlt und quittiert{% elif invoices | length == 1 %}Rechnung erstellt{% else %}{{ invoices | length }} Rechnungen erstellt (Ratenzahlung){% endif %}
+      </h2>
+      <span class="bl-tile-icon is-info">{{ ui.icon('receipt') }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Rechnungs-Nr.</th>
+            <th>Fällig am</th>
+            <th class="text-end">Betrag</th>
+            <th>Status</th>
+            <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in invoices %}
+          <tr>
+            <td><a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a></td>
+            <td class="tabular small">{{ inv.due_date.strftime('%d.%m.%Y') if inv.due_date else '–' }}</td>
+            <td class="text-end tabular fw-semibold">{{ inv.total | chf }}</td>
+            <td>{{ ui.invoice_status(inv.status) }}</td>
+            <td class="text-end">
+              <a href="/invoices/{{ inv.id }}/pdf" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">{{ ui.icon('download', 'bl-icon-sm') }} {{ 'Quittung' if inv.status == 'paid' else 'PDF' }}</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not paid_now %}
+    <div class="px-4 pb-4 pt-3">
+      <div class="alert alert-info d-flex gap-2 mb-0">
+        {{ ui.icon('info') }}
+        <div>Die Rechnungen sind unter <a href="/invoices/?status=sent" class="fw-semibold">Rechnungen {{ ui.icon('arrow-right', 'bl-icon-sm') }} Offen</a>
+        sichtbar und bleiben offen, bis eine Zahlung erfasst oder per Bankauszug-Import abgeglichen wird.</div>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% include "tarif595/_tile.html" %}
+
 </div>
 {% endblock %}

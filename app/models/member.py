@@ -59,6 +59,13 @@ class Member(Base):
     notizen = Column(Text, nullable=True)
     photo_path = Column(String(300), nullable=True)
 
+    # Krankenkasse (Tarif 595 / Rückforderungsbeleg)
+    geschlecht = Column(String(10), nullable=True)  # male | female | NULL = aus Anrede
+    ahv_nr = Column(String(20), nullable=True)  # 756.XXXX.XXXX.XX
+    versicherten_nr = Column(String(35), nullable=True)
+    krankenkasse = Column(String(80), nullable=True)
+    krankenkasse_gln = Column(String(13), nullable=True)
+
     # Roles
     is_kunde = Column(Boolean, default=True)
 
@@ -88,6 +95,13 @@ class Member(Base):
         if self.nachname:
             parts.append(self.nachname)
         return " ".join(parts) if parts else self.nachname or ""
+
+    @property
+    def gender_t595(self):
+        """male/female für den Tarif-595-Beleg: Feld Geschlecht, sonst aus der Anrede."""
+        if self.geschlecht in ("male", "female"):
+            return self.geschlecht
+        return {"Herr": "male", "Frau": "female"}.get((self.anrede or "").strip())
 
     @property
     def display_name(self):

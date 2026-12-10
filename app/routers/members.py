@@ -39,6 +39,55 @@ def _next_kundennummer(db: Session) -> str:
     return "10001"
 
 
+OTHER_INSURER = "__other__"
+
+
+def _insurance_values(geschlecht: str, ahv_nr: str, versicherten_nr: str, krankenkasse: str,
+                      krankenkasse_andere: str, krankenkasse_gln: str):
+    """Krankenkassen-Angaben (Tarif 595) aus dem Formular lesen und prüfen.
+    Alles optional; AHV-Nummer und GLN werden – wenn eingetragen – geprüft."""
+    from app.services.tarif595 import ahv_error, format_ahv, gln_error, normalize_gln, INSURER_GLN
+    errors = {}
+    kasse = (krankenkasse_andere if krankenkasse == OTHER_INSURER else krankenkasse or "").strip()
+    gln = normalize_gln(krankenkasse_gln)
+    if kasse and not gln and kasse in INSURER_GLN:
+        gln = INSURER_GLN[kasse]
+    if gln and gln_error(gln):
+        errors["krankenkasse_gln"] = "GLN der Krankenkasse: " + gln_error(gln)
+    ahv = (ahv_nr or "").strip()
+    if ahv:
+        err = ahv_error(ahv)
+        if err:
+            errors["ahv_nr"] = "AHV-Nummer: " + err
+        else:
+            ahv = format_ahv(ahv)
+    values = {
+        "geschlecht": geschlecht if geschlecht in ("male", "female") else None,
+        "ahv_nr": ahv or None,
+        "versicherten_nr": (versicherten_nr or "").strip()[:35] or None,
+        "krankenkasse": kasse[:80] or None,
+        "krankenkasse_gln": gln or None,
+    }
+    return values, errors
+
+
+def _form_context(request, member, categories, current_user, next_knr, draft=None, field_errors=None):
+    from app.services.tarif595 import INSURER_NAMES
+    field_errors = field_errors or {}
+    return {
+        "request": request,
+        "member": member,
+        "draft": draft,
+        "categories": categories,
+        "current_user": current_user,
+        "errors": list(field_errors.values()),
+        "field_errors": field_errors,
+        "next_kundennummer": next_knr,
+        "insurers": INSURER_NAMES,
+        "other_insurer": OTHER_INSURER,
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
 async def members_list(
     request: Request,
@@ -85,14 +134,8 @@ async def member_new(
 ):
     categories = db.query(Category).order_by(Category.name).all()
     next_knr = _next_kundennummer(db)
-    return templates.TemplateResponse("members/form.html", {
-        "request": request,
-        "member": None,
-        "categories": categories,
-        "current_user": current_user,
-        "errors": [],
-        "next_kundennummer": next_knr,
-    })
+    return templates.TemplateResponse("members/form.html",
+                                      _form_context(request, None, categories, current_user, next_knr))
 
 
 @router.post("/new")
@@ -117,9 +160,36 @@ async def member_create(
     notizen: str = Form(""),
     is_kunde: bool = Form(False),
     photo_data: str = Form(""),
+    geschlecht: str = Form(""),
+    ahv_nr: str = Form(""),
+    versicherten_nr: str = Form(""),
+    krankenkasse: str = Form(""),
+    krankenkasse_andere: str = Form(""),
+    krankenkasse_gln: str = Form(""),
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
+    ins_values, ins_errors = _insurance_values(geschlecht, ahv_nr, versicherten_nr, krankenkasse,
+                                               krankenkasse_andere, krankenkasse_gln)
+    if ins_errors:
+        geb_draft = None
+        try:
+            geb_draft = date.fromisoformat(geburtsdatum) if geburtsdatum else None
+        except ValueError:
+            pass
+        draft = Member(
+            nachname=nachname, vorname=vorname, firma=firma, anrede=anrede, zusatz=zusatz,
+            kundennummer=kundennummer, strasse=strasse, hausnr=hausnr, land=land or "CH", plz=plz, ort=ort,
+            telefon_privat=telefon_privat, telefon_geschaeft=telefon_geschaeft, mobile=mobile, email=email,
+            geburtsdatum=geb_draft, notizen=notizen, is_kunde=is_kunde, **ins_values,
+        )
+        draft.ahv_nr = ahv_nr  # Eingabe so zeigen, wie erfasst
+        categories = db.query(Category).order_by(Category.name).all()
+        resp = templates.TemplateResponse("members/form.html", _form_context(
+            request, None, categories, current_user, _next_kundennummer(db), draft=draft, field_errors=ins_errors))
+        resp.status_code = 422
+        return resp
+
     photo_path = None
     if photo_data and photo_data.startswith("data:image"):
         try:
@@ -166,6 +236,7 @@ async def member_create(
         notizen=notizen or None,
         is_kunde=is_kunde,
         photo_path=photo_path,
+        **ins_values,
     )
     db.add(member)
     db.commit()
@@ -194,12 +265,20 @@ async def member_detail(
 
     open_amount = sum(inv.open_amount for inv in invoices)
 
+    from app.services.tarif595 import member_checklist, member_status
+    from app.models.tarif595 import Tarif595Beleg
+    t595_belege = db.query(Tarif595Beleg).filter(Tarif595Beleg.member_id == member_id) \
+        .order_by(Tarif595Beleg.id.desc()).limit(10).all()
+
     return templates.TemplateResponse("members/detail.html", {
         "request": request,
         "member": member,
         "contracts": contracts,
         "invoices": invoices,
         "open_amount": open_amount,
+        "t595_checklist": member_checklist(member),
+        "t595_status": member_status(member),
+        "t595_belege": t595_belege,
         "current_user": current_user,
         "today": date.today(),
     })
@@ -216,14 +295,8 @@ async def member_edit(
     if not member:
         raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
     categories = db.query(Category).order_by(Category.name).all()
-    return templates.TemplateResponse("members/form.html", {
-        "request": request,
-        "member": member,
-        "categories": categories,
-        "current_user": current_user,
-        "errors": [],
-        "next_kundennummer": member.kundennummer or _next_kundennummer(db),
-    })
+    return templates.TemplateResponse("members/form.html", _form_context(
+        request, member, categories, current_user, member.kundennummer or _next_kundennummer(db)))
 
 
 @router.post("/{member_id}/edit")
@@ -249,12 +322,40 @@ async def member_update(
     notizen: str = Form(""),
     is_kunde: bool = Form(False),
     photo_data: str = Form(""),
+    geschlecht: str = Form(""),
+    ahv_nr: str = Form(""),
+    versicherten_nr: str = Form(""),
+    krankenkasse: str = Form(""),
+    krankenkasse_andere: str = Form(""),
+    krankenkasse_gln: str = Form(""),
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
     member = db.query(Member).filter(Member.id == member_id).first()
     if not member:
         raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
+
+    ins_values, ins_errors = _insurance_values(geschlecht, ahv_nr, versicherten_nr, krankenkasse,
+                                               krankenkasse_andere, krankenkasse_gln)
+    if ins_errors:
+        # Eingaben zeigen, ohne zu speichern (Session wird nicht committed)
+        db.expunge(member)
+        for k, v in dict(nachname=nachname, vorname=vorname, firma=firma, anrede=anrede, zusatz=zusatz,
+                         strasse=strasse, hausnr=hausnr, land=land or "CH", plz=plz, ort=ort,
+                         telefon_privat=telefon_privat, telefon_geschaeft=telefon_geschaeft,
+                         mobile=mobile, email=email, notizen=notizen, is_kunde=is_kunde,
+                         **ins_values).items():
+            setattr(member, k, v)
+        member.ahv_nr = ahv_nr
+        try:
+            member.geburtsdatum = date.fromisoformat(geburtsdatum) if geburtsdatum else None
+        except ValueError:
+            pass
+        categories = db.query(Category).order_by(Category.name).all()
+        resp = templates.TemplateResponse("members/form.html", _form_context(
+            request, member, categories, current_user, member.kundennummer, field_errors=ins_errors))
+        resp.status_code = 422
+        return resp
 
     if photo_data and photo_data.startswith("data:image"):
         try:
@@ -293,6 +394,8 @@ async def member_update(
     member.geburtsdatum = geb
     member.notizen = notizen or None
     member.is_kunde = is_kunde
+    for k, v in ins_values.items():
+        setattr(member, k, v)
     member.updated_at = datetime.now()
 
     db.commit()

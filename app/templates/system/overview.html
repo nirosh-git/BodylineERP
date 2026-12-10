@@ -1,151 +1,180 @@
 {% extends "base.html" %}
-{% block title %}Systemeinstellungen – Bodyline{% endblock %}
-{% block breadcrumb %}<li class="breadcrumb-item active">Systemeinstellungen</li>{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Einstellungen – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Einstellungen</li>{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Systemeinstellungen</h2>
-    <div class="d-flex gap-2">
-        <form method="POST" action="/system/backup">
-            <button type="submit" class="btn btn-outline-success">&#x1F4BE; Backup erstellen</button>
-        </form>
-    </div>
-</div>
+{% set active_users = users | selectattr('is_active') | list | length %}
+{% set roles = {2: ('Büro', 'bg-primary'), 1: ('Empfang', 'bg-info'), 0: ('Terminal', 'bg-secondary')} %}
 
-<div class="row g-4">
-    <!-- Users -->
-    <div class="col-md-7">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <span class="fw-semibold">&#x1F464; Benutzer</span>
-                <a href="/system/users/new" class="btn btn-sm btn-primary">&#x2795; Neuer Benutzer</a>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover table-sm align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Benutzername</th>
-                                <th>Name</th>
-                                <th>Rolle</th>
-                                <th>Letzter Login</th>
-                                <th>Status</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for u in users %}
-                            <tr>
-                                <td class="fw-semibold">{{ u.username }}</td>
-                                <td class="text-muted small">{{ u.full_name or '—' }}</td>
-                                <td>
-                                    {% if u.role == 2 %}
-                                    <span class="badge bg-danger">Büro</span>
-                                    {% elif u.role == 1 %}
-                                    <span class="badge bg-primary">Empfang</span>
-                                    {% else %}
-                                    <span class="badge bg-secondary">Terminal</span>
-                                    {% endif %}
-                                </td>
-                                <td class="small text-muted">
-                                    {{ u.last_login.strftime('%d.%m.%Y %H:%M') if u.last_login else '—' }}
-                                </td>
-                                <td>
+{% call ui.page_head('Einstellungen', eyebrow='System', subtitle='Benutzer, Rubriken, Zahlungsimport und Datensicherung', eyebrow_icon='settings') %}
+  <a href="/system/users/new" class="btn btn-primary">{{ ui.icon('user-plus') }} Benutzer erfassen</a>
+{% endcall %}
+
+{# ── Schnellzugriff ── #}
+<nav class="bl-launcher-grid mb-4" aria-label="Einstellungsbereiche">
+    <a href="#benutzer" class="bl-app-tile">
+        <span class="bl-tile-icon is-violet">{{ ui.icon('users') }}</span>
+        <span><strong>Benutzer</strong><small>{{ active_users }} von {{ users | length }} aktiv</small></span>
+    </a>
+    <a href="#rubriken" class="bl-app-tile">
+        <span class="bl-tile-icon">{{ ui.icon('layers') }}</span>
+        <span><strong>Rubriken</strong><small>{{ categories | length }} erfasst</small></span>
+    </a>
+    <a href="#zahlungsimport" class="bl-app-tile">
+        <span class="bl-tile-icon is-info">{{ ui.icon('upload') }}</span>
+        <span><strong>BESR-Import</strong><small>Zahlungsdatei einlesen</small></span>
+    </a>
+    <a href="/invoices/bank-import" class="bl-app-tile">
+        <span class="bl-tile-icon is-info">{{ ui.icon('bank') }}</span>
+        <span><strong>Bankimport</strong><small>Zahlungen abgleichen</small></span>
+    </a>
+    <a href="#datensicherung" class="bl-app-tile">
+        <span class="bl-tile-icon is-success">{{ ui.icon('database') }}</span>
+        <span><strong>Datensicherung</strong><small>Backup als ZIP</small></span>
+    </a>
+    <a href="/contracts/types" class="bl-app-tile">
+        <span class="bl-tile-icon is-warning">{{ ui.icon('contract') }}</span>
+        <span><strong>Vertragsarten</strong><small>Abos und Karten</small></span>
+    </a>
+    <a href="/system/barcode-generator" class="bl-app-tile">
+        <span class="bl-tile-icon">{{ ui.icon('barcode') }}</span>
+        <span><strong>Barcodes</strong><small>Ausweise erzeugen</small></span>
+    </a>
+    <a href="/system/password" class="bl-app-tile">
+        <span class="bl-tile-icon">{{ ui.icon('key') }}</span>
+        <span><strong>Passwort ändern</strong><small>Eigenes Konto</small></span>
+    </a>
+</nav>
+
+<div class="bl-bento">
+
+    {# ── Benutzer ── #}
+    <section class="bl-tile span-8 p-0" id="benutzer" aria-labelledby="users-title">
+        <div class="bl-tile-head px-4 pt-4 mb-3">
+            <h2 class="bl-tile-title" id="users-title">Benutzer</h2>
+            <a href="/system/users/new" class="btn btn-ghost btn-sm">{{ ui.icon('plus', 'bl-icon-sm') }} Erfassen</a>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Benutzer</th>
+                        <th>Rolle</th>
+                        <th>Letzter Login</th>
+                        <th>Status</th>
+                        <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    {% set r = roles.get(u.role, ('Unbekannt', 'bg-secondary')) %}
+                    <tr>
+                        <td>
+                            <span class="bl-person">
+                                {{ ui.avatar(u, 'sm') }}
+                                <span class="min-w-0">
+                                    <span class="bl-person-name d-block">{{ u.username }}{% if u.id == current_user.id %} <span class="badge bg-secondary ms-1">Du</span>{% endif %}</span>
+                                    <span class="bl-person-meta">{{ u.full_name or '–' }}</span>
+                                </span>
+                            </span>
+                        </td>
+                        <td><span class="badge {{ r[1] }}">{{ r[0] }}</span></td>
+                        <td class="small text-muted tabular">{{ u.last_login.strftime('%d.%m.%Y %H:%M') if u.last_login else '–' }}</td>
+                        <td>
+                            {% if u.is_active %}<span class="bl-status is-success">Aktiv</span>{% else %}<span class="bl-status is-muted">Gesperrt</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1 align-items-center">
+                                <a href="/system/users/{{ u.id }}/edit" class="bl-icon-btn" aria-label="{{ u.username }} bearbeiten">{{ ui.icon('edit') }}</a>
+                                {% if u.id != current_user.id %}
+                                <form method="POST" action="/system/users/{{ u.id }}/toggle" class="d-inline">
                                     {% if u.is_active %}
-                                    <span class="badge bg-success">Aktiv</span>
+                                    <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('x-circle', 'bl-icon-sm') }} Sperren</button>
                                     {% else %}
-                                    <span class="badge bg-secondary">Inaktiv</span>
+                                    <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('check-circle', 'bl-icon-sm') }} Freigeben</button>
                                     {% endif %}
-                                </td>
-                                <td>
-                                    <div class="d-flex gap-1">
-                                        <a href="/system/users/{{ u.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F;</a>
-                                        {% if u.id != current_user.id %}
-                                        <form method="POST" action="/system/users/{{ u.id }}/toggle" class="d-inline">
-                                            <button type="submit" class="btn btn-xs btn-outline-{% if u.is_active %}warning{% else %}success{% endif %}">
-                                                {% if u.is_active %}Sperren{% else %}Freigeben{% endif %}
-                                            </button>
-                                        </form>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Categories + System Info -->
-    <div class="col-md-5">
-        <!-- Categories -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white fw-semibold">&#x1F3F7; Rubriken</div>
-            <div class="card-body">
-                <form method="POST" action="/system/categories/new" class="mb-3">
-                    <div class="input-group input-group-sm">
-                        <input type="text" name="name" class="form-control" placeholder="Neue Rubrik..." required>
-                        <div class="input-group-text">
-                            <input class="form-check-input mt-0 me-1" type="checkbox" name="is_hauptrubrik" id="is_hr">
-                            <label class="form-check-label small" for="is_hr">Hauptrubrik</label>
-                        </div>
-                        <button type="submit" class="btn btn-primary btn-sm">&#x2795;</button>
-                    </div>
-                </form>
-                {% if categories %}
-                <div class="list-group list-group-flush">
-                    {% for cat in categories %}
-                    <div class="list-group-item py-1 px-0 d-flex justify-content-between">
-                        <span class="small">
-                            {{ cat.name }}
-                            {% if cat.is_hauptrubrik %}
-                            <span class="badge bg-primary-subtle text-primary ms-1">Haupt</span>
-                            {% endif %}
-                        </span>
-                    </div>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
                     {% endfor %}
-                </div>
-                {% else %}
-                <div class="text-muted small text-center py-2">Noch keine Rubriken</div>
-                {% endif %}
-            </div>
+                </tbody>
+            </table>
         </div>
+    </section>
 
-        <!-- BESR Import -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white fw-semibold">&#x1F4B3; BESR Zahlungsimport</div>
-            <div class="card-body">
-                <form method="POST" action="/invoices/besr-import" enctype="multipart/form-data">
-                    <div class="mb-2">
-                        <label class="form-label small">BESR/MT940 Datei</label>
-                        <input type="file" name="file" class="form-control form-control-sm" accept=".txt,.v11,.mt940">
-                    </div>
-                    <button type="submit" class="btn btn-sm btn-primary w-100">Importieren</button>
-                </form>
-                <div class="small text-muted mt-2">
-                    Unterstützte Formate: BESR Typ 3, MT940, CSV (Ref;Betrag;Datum)
-                </div>
-            </div>
+    {# ── Rubriken ── #}
+    <section class="bl-tile span-4 row-2" id="rubriken" aria-labelledby="cat-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="cat-title">Rubriken</h2>
+            <span class="bl-tile-icon">{{ ui.icon('layers') }}</span>
         </div>
+        <form method="POST" action="/system/categories/new" class="mb-4">
+            <label class="form-label" for="cat-name">Neue Rubrik</label>
+            <div class="d-flex gap-2">
+                <input type="text" id="cat-name" name="name" class="form-control" placeholder="z.B. Firmenabo" required>
+                <button type="submit" class="btn btn-outline-secondary" aria-label="Rubrik hinzufügen">{{ ui.icon('plus') }}</button>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" name="is_hauptrubrik" id="is_hr">
+                <label class="form-check-label small" for="is_hr">Als Hauptrubrik</label>
+            </div>
+        </form>
+        {% if categories %}
+        <ul class="bl-feed">
+            {% for cat in categories %}
+            <li>
+                <span class="flex-grow-1">{{ cat.name }}</span>
+                {% if cat.is_hauptrubrik %}<span class="badge bg-primary">Haupt</span>{% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted small mb-0">Noch keine Rubriken erfasst.</p>
+        {% endif %}
+    </section>
 
-        <!-- System Info -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white fw-semibold">&#x2139; Systeminfo</div>
-            <div class="card-body small">
-                <dl class="row mb-0">
-                    <dt class="col-6 text-muted">Version</dt>
-                    <dd class="col-6">1.0.0</dd>
-                    <dt class="col-6 text-muted">Datenbank</dt>
-                    <dd class="col-6">SQLite</dd>
-                    <dt class="col-6 text-muted">Framework</dt>
-                    <dd class="col-6">FastAPI</dd>
-                    <dt class="col-6 text-muted">Passwort ändern</dt>
-                    <dd class="col-6"><a href="/system/password">Hier klicken</a></dd>
-                </dl>
-            </div>
+    {# ── BESR-Zahlungsimport ── #}
+    <section class="bl-tile span-4" id="zahlungsimport" aria-labelledby="besr-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="besr-title">BESR-Zahlungsimport</h2>
+            <span class="bl-tile-icon is-info">{{ ui.icon('upload') }}</span>
         </div>
-    </div>
+        <form method="POST" action="/invoices/besr-import" enctype="multipart/form-data">
+            <label class="form-label" for="besr-file">BESR- oder MT940-Datei</label>
+            <input type="file" id="besr-file" name="file" class="form-control" accept=".txt,.v11,.mt940">
+            <div class="form-text">Formate: BESR Typ 3, MT940, CSV (Ref;Betrag;Datum)</div>
+            <button type="submit" class="btn btn-outline-secondary w-100 mt-3">{{ ui.icon('upload') }} Importieren</button>
+        </form>
+    </section>
+
+    {# ── Datensicherung ── #}
+    <section class="bl-tile span-4" id="datensicherung" aria-labelledby="backup-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="backup-title">Datensicherung</h2>
+            <span class="bl-tile-icon is-success">{{ ui.icon('database') }}</span>
+        </div>
+        <p class="text-muted small">Sichert alle Datenbanken konsistent als ZIP-Datei und lädt sie herunter. Eine Kopie bleibt im Backup-Ordner.</p>
+        <form method="POST" action="/system/backup">
+            <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('download') }} Backup erstellen</button>
+        </form>
+    </section>
+
+    {# ── Systeminfo ── #}
+    <section class="bl-tile span-4" aria-labelledby="info-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="info-title">Systeminfo</h2>
+            <span class="bl-tile-icon is-violet">{{ ui.icon('info') }}</span>
+        </div>
+        <ul class="bl-feed small">
+            <li><span class="flex-grow-1 text-muted">Version</span><span class="tabular">1.0.0</span></li>
+            <li><span class="flex-grow-1 text-muted">Datenbank</span><span>SQLite</span></li>
+            <li><span class="flex-grow-1 text-muted">Framework</span><span>FastAPI</span></li>
+            <li><span class="flex-grow-1 text-muted">Passwort</span><a href="/system/password">Ändern {{ ui.icon('arrow-right', 'bl-icon-sm') }}</a></li>
+        </ul>
+    </section>
+
 </div>
 {% endblock %}

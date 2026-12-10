@@ -6,6 +6,15 @@ from app.config import MWST_NORMAL
 
 FINANZEN_SCHEMA = "finanzen"
 
+# Zahlungsarten einer Zahlung (Payment.payment_method). NULL = "bank" (Altbestand).
+PAYMENT_METHODS = {
+    "bar": "Bar",
+    "karte": "Karte",
+    "twint": "Twint",
+    "bank": "Bank",
+    "qr": "QR-Rechnung",
+}
+
 
 class Invoice(Base):
     __tablename__ = "invoices"
@@ -37,6 +46,36 @@ class Invoice(Base):
     def open_amount(self):
         return max(0.0, self.total - self.paid_amount)
 
+    @property
+    def prices_include_vat(self) -> bool:
+        """Sind die Einzelpreise der Positionen Bruttopreise (inkl. MwSt)?
+
+        Manuelle Rechnungen erfassen Nettopreise (MwSt kommt dazu), Abo-
+        Rechnungen den Bruttopreis der Vertragsart. Neue Abo-Rechnungen tragen
+        dafuer "price_incl_vat"; bei aelteren entscheidet die Summe.
+        """
+        items = self.items or []
+        if not items:
+            return False
+        if any(it.get("price_incl_vat") for it in items):
+            return True
+        raw = sum(float(it.get("quantity", 1) or 0) * float(it.get("unit_price", 0) or 0) for it in items)
+        has_vat = any(float(it.get("vat_rate", MWST_NORMAL) or 0) > 0 for it in items)
+        return has_vat and abs(raw - (self.total or 0.0)) < 0.02
+
+    def line_gross(self, item) -> float:
+        """Bruttobetrag (inkl. MwSt) einer Position."""
+        base = float(item.get("quantity", 1) or 0) * float(item.get("unit_price", 0) or 0)
+        if self.prices_include_vat:
+            return round(base, 2)
+        vat = float(item.get("vat_rate", MWST_NORMAL) or 0)
+        return round(base * (1 + vat / 100), 2)
+
+    @property
+    def last_payment(self):
+        pays = sorted(self.payments or [], key=lambda p: (p.date, p.id or 0))
+        return pays[-1] if pays else None
+
 
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"
@@ -61,9 +100,19 @@ class Payment(Base):
     date = Column(Date, nullable=False)
     reference_nr = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
+    # bar | karte | twint | bank | qr  (NULL bei Altbestand = bank)
+    payment_method = Column(String(20), default="bank")
     created_at = Column(DateTime, default=datetime.now)
 
     invoice = relationship("Invoice", back_populates="payments")
+
+    @property
+    def method(self) -> str:
+        return self.payment_method or "bank"
+
+    @property
+    def method_label(self) -> str:
+        return PAYMENT_METHODS.get(self.method, self.method)
 
 
 class Reminder(Base):

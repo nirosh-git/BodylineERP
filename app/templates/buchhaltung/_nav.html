@@ -1,0 +1,22 @@
+{# Unternavigation Buchhaltung + Meldungen. Erwartet `aktiv` (Schluessel). #}
+{% set _p = [
+  ('uebersicht', '/buchhaltung/', 'home', 'Übersicht'),
+  ('journal', '/buchhaltung/journal', 'list', 'Journal'),
+  ('konten', '/buchhaltung/konten', 'database', 'Kontenplan'),
+  ('saldenliste', '/buchhaltung/saldenliste', 'layers', 'Saldenliste'),
+  ('bilanz', '/buchhaltung/bilanz', 'chart', 'Bilanz & ER'),
+  ('abos', '/buchhaltung/abos', 'contract', 'Abo-Verbindlichkeiten'),
+  ('mwst', '/buchhaltung/mwst', 'calculator', 'MWST'),
+  ('treuhand', '/buchhaltung/treuhand', 'download', 'Treuhand-Export'),
+  ('sperre', '/buchhaltung/periodensperre', 'key', 'Periodensperre'),
+  ('einstellungen', '/buchhaltung/einstellungen', 'settings', 'Einstellungen'),
+] %}
+<nav class="nav nav-pills bl-subnav mb-3 d-print-none" aria-label="Buchhaltung">
+  {% for key, url, icon, label in _p %}
+  <a class="nav-link {{ 'active' if aktiv == key }}" href="{{ url }}"{% if aktiv == key %} aria-current="page"{% endif %}>{{ ui.icon(icon, 'bl-icon-sm') }} {{ label }}</a>
+  {% endfor %}
+</nav>
+{% if ok %}<div class="alert alert-success d-flex gap-2 align-items-start" role="status">{{ ui.icon('check-circle') }}<div>{{ ok }}</div></div>{% endif %}
+{% if fehler %}<div class="alert alert-danger d-flex gap-2 align-items-start" role="alert">{{ ui.icon('alert') }}<div>{{ fehler }}</div></div>{% endif %}
+{% if stats and stats.fehler %}<div class="alert alert-danger d-flex gap-2" role="alert">{{ ui.icon('alert') }}<div>Abgleich der Auto-Buchungen fehlgeschlagen: {{ stats.fehler }}</div></div>{% endif %}
+<script>document.querySelector('.bl-subnav .active')?.scrollIntoView({block:'nearest', inline:'center'});</script>

@@ -1,246 +1,226 @@
+{% import "_ui.html" as ui %}
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Zutrittskontrolle – Bodyline</title>
+    <title>Kiosk – Bodyline</title>
+    <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=barlow:400,500,600,700|barlow-condensed:500,600,700&display=swap">
     <link rel="stylesheet" href="/static/css/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/bodyline.css">
     <style>
-        body { background: #1a1a2e; color: #eee; }
-        .terminal-wrapper { min-height: 100vh; display: flex; flex-direction: column; }
-        .terminal-header { background: #16213e; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0f3460; }
-        .terminal-body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-        .terminal-card { background: #16213e; border-radius: 16px; padding: 40px; max-width: 700px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
-        .scan-input { background: #0f3460; border: 2px solid #e94560; color: white; font-size: 1.4rem; padding: 16px 20px; border-radius: 10px; text-align: center; letter-spacing: 2px; }
-        .scan-input:focus { background: #0f3460; border-color: #e94560; color: white; box-shadow: 0 0 0 3px rgba(233,69,96,0.3); outline: none; }
-        .scan-input::placeholder { color: #888; font-size: 1rem; letter-spacing: normal; }
-        .result-box { border-radius: 12px; padding: 24px; text-align: center; transition: all 0.3s ease; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .result-green { background: linear-gradient(135deg, #0d6efd22, #198754); border: 2px solid #198754; }
-        .result-red { background: linear-gradient(135deg, #dc354522, #dc3545); border: 2px solid #dc3545; }
-        .result-idle { background: #0f3460; border: 2px solid #1e4080; }
-        .result-photo { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,0.3); }
-        .result-photo-placeholder { width: 100px; height: 100px; border-radius: 50%; background: #1a1a2e; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; border: 3px solid rgba(255,255,255,0.2); }
-        .traffic-light { font-size: 4rem; }
-        .clock { font-size: 1.8rem; font-weight: bold; color: #e94560; font-variant-numeric: tabular-nums; }
-        .present-badge { background: #198754; padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; }
-        .pulse-green { animation: pulseGreen 1s ease-in-out 3; }
-        .pulse-red { animation: pulseRed 1s ease-in-out 3; }
-        @keyframes pulseGreen {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7); }
-            50% { box-shadow: 0 0 0 20px rgba(25, 135, 84, 0); }
+        body { overflow: hidden; }
+        .kiosk { position: relative; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+        .kiosk-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px clamp(16px, 3vw, 40px); position: relative; z-index: 2; }
+        .kiosk-stage { position: relative; z-index: 2; display: grid; place-items: center; padding: 0 24px; }
+        .kiosk-clock { font-family: var(--font-display); font-weight: 700; font-size: clamp(5rem, 3rem + 9vw, 12rem); line-height: .9; letter-spacing: .01em; font-variant-numeric: tabular-nums; text-align: center; }
+        .kiosk-clock small { font-size: .32em; color: var(--text-muted); }
+        .kiosk-date { text-align: center; color: var(--text-muted); font-size: 1.25rem; font-weight: 500; letter-spacing: .04em; margin-top: 8px; }
+
+        .kiosk-scan { margin: 40px auto 0; width: min(560px, 100%); position: relative; }
+        .kiosk-scan input {
+            width: 100%; height: 72px; padding: 0 24px 0 68px; border-radius: 22px;
+            background: var(--surface-1); color: var(--text); border: 2px solid var(--border-strong);
+            font-size: 1.35rem; letter-spacing: .06em; text-align: left; outline: none;
+            transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
         }
-        @keyframes pulseRed {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
-            50% { box-shadow: 0 0 0 20px rgba(220, 53, 69, 0); }
+        .kiosk-scan input:focus { border-color: var(--primary); box-shadow: 0 0 0 6px rgba(255,107,26,.18), var(--shadow-glow); }
+        .kiosk-scan input::placeholder { color: var(--text-subtle); letter-spacing: normal; }
+        .kiosk-scan .bl-icon { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; color: var(--primary); }
+        .kiosk-hint { text-align: center; color: var(--text-subtle); margin-top: 14px; }
+        .kiosk-beam { position: absolute; left: 68px; right: 24px; bottom: 14px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--primary), transparent); animation: kiosk-beam 2.4s ease-in-out infinite; opacity: .7; }
+        @keyframes kiosk-beam { 0%,100% { transform: scaleX(.2); opacity: .2; } 50% { transform: scaleX(1); opacity: .8; } }
+
+        /* Live-Leiste unten */
+        .kiosk-live { position: relative; z-index: 2; padding: 16px clamp(16px, 3vw, 40px) 24px; }
+        .kiosk-live-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+        .kiosk-live-row::-webkit-scrollbar { display: none; }
+        .kiosk-person { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 999px; background: var(--surface-1); border: 1px solid var(--border); }
+        .kiosk-person strong { font-weight: 600; font-size: .95rem; white-space: nowrap; }
+        .kiosk-person small { color: var(--text-subtle); display: block; font-size: .78rem; }
+
+        /* Ergebnis: Vollbild-Overlay */
+        .kiosk-result {
+            position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px;
+            opacity: 0; visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
         }
-        .birthday-banner { background: linear-gradient(135deg, #ffd700, #ff8c00); color: #000; border-radius: 8px; padding: 8px 16px; font-weight: bold; animation: bounce 0.5s ease-in-out 5; }
-        @keyframes bounce {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-5px); }
-        }
-        /* Present members grid */
-        .present-section { width: 100%; max-width: 900px; margin-top: 28px; }
-        .present-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
-        .present-member-card { background: #16213e; border-radius: 12px; padding: 14px 18px; display: flex; flex-direction: column; align-items: center; min-width: 110px; max-width: 130px; border: 1px solid #0f3460; }
-        .present-member-photo { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #0f3460; margin-bottom: 8px; }
-        .present-member-photo-placeholder { width: 60px; height: 60px; border-radius: 50%; background: #0f3460; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: 8px; }
-        .present-member-name { font-size: 0.78rem; text-align: center; color: #eee; font-weight: 600; line-height: 1.2; }
-        .present-member-duration { font-size: 0.7rem; color: #aaa; margin-top: 4px; }
+        .kiosk-result.show { opacity: 1; visibility: visible; transition: opacity var(--dur-fast) var(--ease-out); }
+        .kiosk-result.is-green { background: radial-gradient(900px 600px at 50% 40%, rgba(45,212,122,.55), transparent 70%), #06281A; }
+        .kiosk-result.is-red { background: radial-gradient(900px 600px at 50% 40%, rgba(255,77,94,.55), transparent 70%), #30080E; }
+        .kiosk-result.is-error { background: rgba(11,13,16,.96); }
+        .kiosk-card { text-align: center; color: #fff; max-width: 820px; }
+        .kiosk-result.show .kiosk-card { animation: kiosk-pop var(--dur-slow) var(--ease-out); }
+        @keyframes kiosk-pop { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+        .kiosk-photo { --size: 200px; width: var(--size); height: var(--size); border-radius: 50%; margin: 0 auto 24px; display: grid; place-items: center; overflow: hidden; border: 6px solid rgba(255,255,255,.85); box-shadow: 0 20px 60px rgba(0,0,0,.4); background: rgba(0,0,0,.25); font-family: var(--font-display); font-weight: 700; font-size: 5rem; }
+        .kiosk-photo img { width: 100%; height: 100%; object-fit: cover; }
+        .kiosk-verdict { display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: clamp(1.4rem, 1rem + 1.4vw, 2.2rem); padding: 8px 24px; border-radius: 999px; background: rgba(255,255,255,.16); margin-bottom: 14px; }
+        .kiosk-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(3rem, 2rem + 4vw, 6rem); line-height: 1; text-transform: uppercase; margin-bottom: 18px; }
+        .kiosk-msgs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+        .kiosk-msg { padding: 8px 16px; border-radius: 12px; background: rgba(0,0,0,.28); font-size: 1.15rem; font-weight: 500; }
+        .kiosk-msg.is-party { background: linear-gradient(135deg, #FFD34D, #FF8A47); color: #1A1203; font-weight: 700; }
+        .kiosk-progress { position: absolute; left: 0; bottom: 0; height: 6px; background: rgba(255,255,255,.7); width: 100%; transform-origin: left; }
+        .kiosk-result.show .kiosk-progress { animation: kiosk-countdown var(--kiosk-ms, 5000ms) linear forwards; }
+        @keyframes kiosk-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
     </style>
 </head>
 <body>
-<div class="terminal-wrapper">
-    <!-- Header -->
-    <div class="terminal-header">
-        <div class="d-flex align-items-center gap-3">
-            <div class="fw-bold fs-4 text-white">&#x1F3CB; BODYLINE</div>
-            <div class="text-white-50 small">Zutrittskontrolle</div>
+{% include "_icons.html" %}
+<div class="kiosk">
+    <header class="kiosk-head">
+        <div class="bl-brand">
+            <img src="/static/img/logo.svg" alt="">
+            <span class="bl-brand-word">BODYLINE<small>CHECK-IN</small></span>
         </div>
-        <div class="d-flex align-items-center gap-3">
-            <div class="present-badge" id="present-indicator">
-                &#x1F7E2; <span id="present-count">{{ present_count }}</span> anwesend
-            </div>
-            <div class="clock" id="clock">--:--</div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="bl-presence"><span class="bl-live-dot" aria-hidden="true"></span><strong id="present-count">{{ present_count }}</strong> im Studio</span>
             {% if current_user %}
-            <a href="/dashboard" class="btn btn-sm btn-outline-light">Dashboard</a>
+            <a href="/dashboard" class="btn btn-outline-secondary btn-sm">{{ ui.icon('home') }} Zur App</a>
             {% else %}
-            <a href="/auth/login" class="btn btn-sm btn-outline-light">Anmelden</a>
+            <a href="/auth/login" class="btn btn-outline-secondary btn-sm">{{ ui.icon('user') }} Anmelden</a>
             {% endif %}
+            <button type="button" class="bl-icon-btn" id="fullscreen" aria-label="Vollbild">{{ ui.icon('external') }}</button>
         </div>
-    </div>
+    </header>
 
-    <!-- Body -->
-    <div class="terminal-body">
-        <div class="terminal-card">
-            <div class="text-center mb-4">
-                <h4 class="text-white-50 fw-normal">Ausweis / QR-Code scannen</h4>
+    <main class="kiosk-stage">
+        <div class="w-100">
+            <div class="kiosk-clock" id="clock" aria-live="off">--:--</div>
+            <div class="kiosk-date" id="date"></div>
+            <div class="kiosk-scan">
+                {{ ui.icon('scan') }}
+                <label for="barcode-input" class="visually-hidden">Ausweis scannen oder Kundennummer eingeben</label>
+                <input type="text" id="barcode-input" placeholder="Ausweis scannen …" autocomplete="off" autofocus inputmode="numeric">
+                <span class="kiosk-beam" aria-hidden="true"></span>
             </div>
-
-            <!-- Barcode Input -->
-            <div class="mb-4">
-                <input type="text" id="barcode-input" class="form-control scan-input"
-                       placeholder="Ausweis scannen oder Kundennummer eingeben..."
-                       autocomplete="off" autofocus>
-            </div>
-
-            <!-- Result Box -->
-            <div id="result-box" class="result-box result-idle">
-                <div class="traffic-light mb-2">&#x1F7E1;</div>
-                <div class="text-white-50">Warte auf Scan...</div>
-            </div>
+            <p class="kiosk-hint">Halte deinen Ausweis an den Scanner – oder tippe deine Kundennummer und drücke Enter.</p>
         </div>
+    </main>
 
-        <!-- Present Members Grid -->
-        <div class="present-section">
-            <div class="text-white-50 small mb-3 text-center">Aktuell anwesend</div>
-            <div class="present-grid" id="present-grid">
-                <!-- Populated by JS -->
-            </div>
-        </div>
-    </div>
+    <section class="kiosk-live" aria-label="Aktuell im Studio">
+        <div class="bl-tile-title mb-2">Gerade im Studio</div>
+        <div class="kiosk-live-row" id="present-grid"></div>
+    </section>
 </div>
 
-<script src="/static/js/bootstrap.bundle.min.js"></script>
+<div class="kiosk-result" id="result" role="alert" aria-live="assertive">
+    <div class="kiosk-card" id="result-card"></div>
+    <div class="kiosk-progress"></div>
+</div>
+
 <script>
-// Clock
-function updateClock() {
-    const now = new Date();
-    const h = String(now.getHours()).padStart(2, '0');
-    const m = String(now.getMinutes()).padStart(2, '0');
-    const s = String(now.getSeconds()).padStart(2, '0');
-    document.getElementById('clock').textContent = `${h}:${m}:${s}`;
-}
-setInterval(updateClock, 1000);
-updateClock();
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const icon = (n, cls = '') => `<svg class="bl-icon ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const initials = (name) => esc((name || '?').split(' ').filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase());
+  const input = $('barcode-input');
+  const TAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
-// Auto-focus barcode input on click anywhere
-document.addEventListener('click', function(e) {
-    document.getElementById('barcode-input').focus();
-});
+  function tick() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    $('clock').innerHTML = `${p(d.getHours())}:${p(d.getMinutes())}<small>:${p(d.getSeconds())}</small>`;
+    $('date').textContent = `${TAGE[d.getDay()]}, ${d.getDate()}. ${MONATE[d.getMonth()]} ${d.getFullYear()}`;
+  }
+  tick(); setInterval(tick, 1000);
 
-// Initial focus
-document.getElementById('barcode-input').focus();
+  /* Fokus immer im Scanfeld halten */
+  document.addEventListener('click', (e) => { if (!e.target.closest('a, button')) input.focus(); });
+  input.focus();
 
-// Barcode scan handler
-const barcodeInput = document.getElementById('barcode-input');
-let scanTimeout = null;
+  $('fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.();
+  });
 
-barcodeInput.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-        const code = this.value.trim();
-        if (code) {
-            processScan(code);
-        }
-    }
-});
+  let scanTimer = null, hideTimer = null, busy = false;
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(scanTimer); const c = input.value.trim(); if (c) scan(c); }
+  });
+  /* Scanner tippen schnell: nach kurzer Pause automatisch senden */
+  input.addEventListener('input', () => {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => { const c = input.value.trim(); if (c.length >= 3) scan(c); }, 300);
+  });
 
-// Auto-submit after fast scan (barcode scanners type fast)
-barcodeInput.addEventListener('input', function() {
-    clearTimeout(scanTimeout);
-    scanTimeout = setTimeout(() => {
-        const code = this.value.trim();
-        if (code.length >= 3) {
-            processScan(code);
-        }
-    }, 300);
-});
+  function scan(code) {
+    if (busy) return;
+    busy = true;
+    input.value = '';
+    const fd = new FormData();
+    fd.append('barcode', code);
+    fetch('/checkin/scan', { method: 'POST', body: fd })
+      .then((r) => r.json()).then(show)
+      .catch(() => show({ status: 'error', message: 'Keine Verbindung zum Server' }))
+      .finally(() => { busy = false; });
+  }
 
-function processScan(code) {
-    barcodeInput.value = '';
-    const formData = new FormData();
-    formData.append('barcode', code);
-
-    fetch('/checkin/scan', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => showResult(data))
-        .catch(err => showError('Verbindungsfehler'));
-}
-
-function showResult(data) {
-    const box = document.getElementById('result-box');
-    box.className = 'result-box';
-
-    let html = '';
+  function show(data) {
+    const box = $('result');
+    const card = $('result-card');
+    const msgs = (data.messages || []).filter((m) => m !== 'Bitte wenden Sie sich an einen Mitarbeiter');
+    const photo = data.photo_url
+      ? `<div class="kiosk-photo"><img src="${esc(data.photo_url)}" alt="" onerror="this.parentNode.textContent='${initials(data.member_name)}'"></div>`
+      : `<div class="kiosk-photo">${initials(data.member_name)}</div>`;
+    let html, cls, ms;
 
     if (data.status === 'green') {
-        box.classList.add('result-green', 'pulse-green');
-        html = `
-            <div class="traffic-light mb-2">&#x1F7E2;</div>
-            ${data.photo_url ? `<img src="${data.photo_url}" class="result-photo mb-3" onerror="this.style.display='none'">` : '<div class="result-photo-placeholder mb-3">&#x1F464;</div>'}
-            <h3 class="text-white fw-bold mb-1">${data.member_name}</h3>
-            <div class="fs-5 text-success fw-bold mb-2">Bitte eintreten</div>
-            ${data.action === 'checkout' ? '<div class="badge bg-secondary mb-2">Ausgecheckt</div>' : '<div class="badge bg-success mb-2">Eingecheckt</div>'}
-            ${data.messages.map(m => `<div class="badge bg-success-subtle text-success mt-1">${m}</div>`).join('')}
-            ${data.warnings.map(w => `<div class="birthday-banner mt-2">&#x1F382; ${w}</div>`).join('')}
-        `;
+      cls = 'is-green'; ms = 3500;
+      const out = data.action === 'checkout';
+      html = `${photo}
+        <div class="kiosk-verdict">${icon(out ? 'door' : 'check-circle')} ${out ? 'Bis bald' : 'Willkommen'}</div>
+        <div class="kiosk-name">${esc(data.member_name)}</div>
+        <div class="kiosk-msgs">
+          ${msgs.map((m) => `<span class="kiosk-msg">${esc(m)}</span>`).join('')}
+          ${(data.warnings || []).map((w) => `<span class="kiosk-msg is-party">${icon('cake')} ${esc(w)}</span>`).join('')}
+        </div>`;
     } else if (data.status === 'red') {
-        box.classList.add('result-red', 'pulse-red');
-        html = `
-            <div class="traffic-light mb-2">&#x1F534;</div>
-            ${data.photo_url ? `<img src="${data.photo_url}" class="result-photo mb-3" onerror="this.style.display='none'">` : '<div class="result-photo-placeholder mb-3">&#x1F464;</div>'}
-            <h3 class="text-white fw-bold mb-1">${data.member_name || 'Unbekannt'}</h3>
-            <div class="fs-5 text-danger fw-bold mb-2">Bitte wenden Sie sich an einen Mitarbeiter</div>
-            ${data.messages.filter(m => m !== 'Bitte wenden Sie sich an einen Mitarbeiter').map(m => `<div class="badge bg-danger-subtle text-danger mt-1">${m}</div>`).join('')}
-            ${data.open_amount > 0 ? `<div class="mt-2 text-warning">Offener Betrag: CHF ${data.open_amount.toFixed(2)}</div>` : ''}
-        `;
+      cls = 'is-red'; ms = 6000;
+      html = `${photo}
+        <div class="kiosk-verdict">${icon('x-circle')} Bitte zum Empfang</div>
+        <div class="kiosk-name">${esc(data.member_name || 'Unbekannt')}</div>
+        <div class="kiosk-msgs">
+          ${msgs.map((m) => `<span class="kiosk-msg">${esc(m)}</span>`).join('')}
+          ${data.open_amount > 0 ? `<span class="kiosk-msg">Offener Betrag: CHF ${Number(data.open_amount).toFixed(2)}</span>` : ''}
+        </div>`;
     } else {
-        box.classList.add('result-idle');
-        html = `<div class="traffic-light mb-2">&#x1F534;</div><div class="text-danger">${data.message || 'Fehler'}</div>`;
+      cls = 'is-error'; ms = 3000;
+      html = `<div class="kiosk-verdict" style="background: var(--warning-soft); color: var(--warning);">${icon('alert')} Hinweis</div>
+        <div class="kiosk-name" style="font-size: clamp(2rem, 1.5rem + 2vw, 3.5rem);">${esc(data.message || 'Fehler beim Scan')}</div>`;
     }
 
-    box.innerHTML = html;
-
-    // Update present count and grid
+    card.innerHTML = html;
+    box.className = 'kiosk-result ' + cls;
+    box.style.setProperty('--kiosk-ms', ms + 'ms');
+    void box.offsetWidth;            /* Countdown-Animation neu starten */
+    box.classList.add('show');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hide, ms);
     refreshPresent();
+    input.focus();
+  }
 
-    // Reset after 5 seconds
-    setTimeout(resetResult, 5000);
-    barcodeInput.focus();
-}
+  function hide() { $('result').classList.remove('show'); input.focus(); }
+  $('result').addEventListener('click', hide);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
 
-function showError(msg) {
-    const box = document.getElementById('result-box');
-    box.className = 'result-box result-red';
-    box.innerHTML = `<div class="traffic-light mb-2">&#x26A0;</div><div class="text-warning">${msg}</div>`;
-    setTimeout(resetResult, 3000);
-}
-
-function resetResult() {
-    const box = document.getElementById('result-box');
-    box.className = 'result-box result-idle';
-    box.innerHTML = `<div class="traffic-light mb-2">&#x1F7E1;</div><div class="text-white-50">Warte auf Scan...</div>`;
-    barcodeInput.focus();
-}
-
-// Present members grid
-function refreshPresent() {
-    fetch('/checkin/present-count').then(r => r.json()).then(d => {
-        document.getElementById('present-count').textContent = d.count;
+  function refreshPresent() {
+    fetch('/checkin/present-count').then((r) => r.json()).then((d) => { $('present-count').textContent = d.count; }).catch(() => {});
+    fetch('/checkin/present-list-api').then((r) => r.json()).then((list) => {
+      const grid = $('present-grid');
+      if (!list.length) { grid.innerHTML = '<span class="text-muted">Noch niemand da – sei die erste Person heute.</span>'; return; }
+      grid.innerHTML = list.map((m) => `
+        <div class="kiosk-person">
+          <span class="bl-avatar sm">${m.photo_url ? `<img src="${esc(m.photo_url)}" alt="">` : initials(m.name)}</span>
+          <span><strong>${esc(m.name)}</strong><small>seit ${esc(m.duration)}</small></span>
+        </div>`).join('');
     }).catch(() => {});
-
-    fetch('/checkin/present-list-api').then(r => r.json()).then(members => {
-        const grid = document.getElementById('present-grid');
-        if (members.length === 0) {
-            grid.innerHTML = '<div class="text-white-50 small">Niemand anwesend</div>';
-            return;
-        }
-        grid.innerHTML = members.map(m => `
-            <div class="present-member-card">
-                ${m.photo_url
-                    ? `<img src="${m.photo_url}" class="present-member-photo" onerror="this.style.display='none'">`
-                    : '<div class="present-member-photo-placeholder">&#x1F464;</div>'
-                }
-                <div class="present-member-name">${m.name}</div>
-                <div class="present-member-duration">${m.duration}</div>
-            </div>
-        `).join('');
-    }).catch(() => {});
-}
-
-// Initial load + refresh every 30 seconds
-refreshPresent();
-setInterval(refreshPresent, 30000);
+  }
+  refreshPresent();
+  setInterval(refreshPresent, 30000);
+})();
 </script>
 </body>
 </html>

@@ -1,137 +1,148 @@
 {% extends "base.html" %}
-{% block title %}Adresskartei – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Mitglieder – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item active">Adresskartei</li>
+<li class="breadcrumb-item active">Mitglieder</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Adresskartei</h2>
-    <a href="/members/new" class="btn btn-primary">
-        <span>&#x2795;</span> Neues Mitglied
-    </a>
-</div>
+{% set subtitle = ('„' ~ search ~ '“ · ' ~ total ~ ' Treffer') if search else (total ~ ' Mitglied' ~ ('' if total == 1 else 'er') ~ ' in der Adresskartei') %}
+{% call ui.page_head('Mitglieder', eyebrow='Adresskartei', subtitle=subtitle, eyebrow_icon='users') %}
+    <a href="/reports/export-excel?report_type=members" class="btn btn-outline-secondary">{{ ui.icon('download') }} Excel-Export</a>
+    <a href="/members/new" class="btn btn-primary">{{ ui.icon('user-plus') }} Neues Mitglied</a>
+{% endcall %}
 
-<!-- Search -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-body py-2">
-        <form method="GET" class="d-flex gap-2">
-            <input type="text" name="search" class="form-control"
-                   placeholder="Suche nach Name, Nummer, Adresse, Telefon, Email..."
-                   value="{{ search }}" autofocus>
-            <button type="submit" class="btn btn-primary px-4">Suchen</button>
-            {% if search %}
-            <a href="/members/" class="btn btn-outline-secondary">Zurücksetzen</a>
-            {% endif %}
-        </form>
+{# ── Werkzeugleiste: Suche ── #}
+<form method="GET" class="bl-toolbar" role="search" aria-label="Mitglieder durchsuchen">
+    <div class="bl-search">
+        {{ ui.icon('search') }}
+        <label for="member-search" class="visually-hidden">Suche</label>
+        <input type="search" id="member-search" name="search" class="form-control"
+               placeholder="Name, Nummer, Adresse, Telefon, E-Mail …"
+               value="{{ search }}" autofocus autocomplete="off">
     </div>
-</div>
-
-<!-- Results -->
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">
-            {% if search %}
-            Ergebnisse für „{{ search }}" — {{ total }} Treffer
-            {% else %}
-            {{ total }} Mitglieder total
-            {% endif %}
-        </span>
-        <div class="d-flex gap-2">
-            <a href="/reports/export-excel?report_type=members" class="btn btn-sm btn-outline-success">
-                &#x1F4E5; Excel Export
-            </a>
-        </div>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Foto</th>
-                        <th>EDV-Nr</th>
-                        <th>Kundennummer</th>
-                        <th>Name</th>
-                        <th>PLZ / Ort</th>
-                        <th>Telefon / Mobile</th>
-                        <th>Email</th>
-                        <th>Rollen</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for m in members %}
-                    <tr>
-                        <td>
-                            {% if m.photo_path %}
-                            <img src="/{{ m.photo_path }}" class="rounded-circle" width="36" height="36"
-                                 style="object-fit:cover;" onerror="this.src='/static/img/no-photo.svg'">
-                            {% else %}
-                            <div class="bg-light rounded-circle d-flex align-items-center justify-content-center text-muted"
-                                 style="width:36px;height:36px;">&#x1F464;</div>
-                            {% endif %}
-                        </td>
-                        <td class="text-muted small">{{ m.id }}</td>
-                        <td class="small">{{ m.kundennummer or '—' }}</td>
-                        <td>
-                            <a href="/members/{{ m.id }}" class="fw-semibold text-decoration-none text-dark">
-                                {{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %}
-                            </a>
-                            {% if m.firma %}<div class="text-muted small">{{ m.firma }}</div>{% endif %}
-                        </td>
-                        <td class="small text-muted">{{ m.plz or '' }} {{ m.ort or '' }}</td>
-                        <td class="small text-muted">
-                            {{ m.telefon_privat or m.mobile or '—' }}
-                        </td>
-                        <td class="small text-muted">{{ m.email or '—' }}</td>
-                        <td>
-                            {% if m.is_kunde %}<span class="badge bg-primary-subtle text-primary">Kunde</span>{% endif %}
-                        </td>
-                        <td>
-                            {% if m.is_active %}
-                            <span class="badge bg-success">Aktiv</span>
-                            {% else %}
-                            <span class="badge bg-secondary">Inaktiv</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div class="d-flex gap-1">
-                                <a href="/members/{{ m.id }}" class="btn btn-xs btn-outline-primary" title="Details">&#x1F441;</a>
-                                <a href="/members/{{ m.id }}/edit" class="btn btn-xs btn-outline-secondary" title="Bearbeiten">&#x270F;</a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="10" class="text-center text-muted py-5">
-                            {% if search %}
-                            Keine Mitglieder gefunden für „{{ search }}"
-                            {% else %}
-                            Noch keine Mitglieder erfasst.
-                            <a href="/members/new">Erstes Mitglied anlegen</a>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- Pagination -->
-    {% if pages > 1 %}
-    <div class="card-footer bg-white">
-        <nav>
-            <ul class="pagination pagination-sm mb-0 justify-content-center">
-                {% for p in range(1, pages + 1) %}
-                <li class="page-item {% if p == page %}active{% endif %}">
-                    <a class="page-link" href="?search={{ search }}&page={{ p }}">{{ p }}</a>
-                </li>
-                {% endfor %}
-            </ul>
-        </nav>
-    </div>
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('search') }} Suchen</button>
+    {% if search %}
+    <a href="/members/" class="bl-chip active" aria-label="Suche zurücksetzen">„{{ search }}“ {{ ui.icon('x', 'bl-icon-sm') }}</a>
     {% endif %}
-</div>
+</form>
+
+{# ── Ergebnisliste ── #}
+<section class="bl-tile p-0" aria-label="Mitgliederliste">
+    {% if members %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Mitglied</th>
+                    <th scope="col">Kundennummer</th>
+                    <th scope="col">Ort</th>
+                    <th scope="col">Kontakt</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in members %}
+                <tr class="bl-row-link" data-href="/members/{{ m.id }}">
+                    <td>
+                        <a href="/members/{{ m.id }}" class="bl-person">
+                            {{ ui.avatar(m, 'sm') }}
+                            <span class="min-w-0">
+                                <span class="bl-person-name d-block">{{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %}</span>
+                                {% if m.firma %}<span class="bl-person-meta d-block">{{ m.firma }}</span>{% endif %}
+                            </span>
+                        </a>
+                    </td>
+                    <td>
+                        <span class="tabular fw-semibold">{{ m.kundennummer or '–' }}</span>
+                        <span class="bl-person-meta d-block tabular">EDV {{ m.id }}</span>
+                    </td>
+                    <td class="text-muted small">
+                        {% if m.plz or m.ort %}{{ m.plz or '' }} {{ m.ort or '' }}{% else %}–{% endif %}
+                    </td>
+                    <td class="small">
+                        {% set tel = m.telefon_privat or m.mobile %}
+                        {% if tel %}
+                        <span class="d-flex align-items-center gap-2 text-muted">{{ ui.icon('phone', 'bl-icon-sm') }}<span class="tabular">{{ tel }}</span></span>
+                        {% endif %}
+                        {% if m.email %}
+                        <span class="d-flex align-items-center gap-2 text-muted min-w-0">{{ ui.icon('mail', 'bl-icon-sm') }}<span class="text-truncate">{{ m.email }}</span></span>
+                        {% endif %}
+                        {% if not tel and not m.email %}<span class="text-muted">–</span>{% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            {% if m.is_active %}
+                            <span class="bl-status is-success">Aktiv</span>
+                            {% else %}
+                            <span class="bl-status is-muted">Inaktiv</span>
+                            {% endif %}
+                            {% if m.is_kunde %}<span class="badge bg-primary">Kunde</span>{% endif %}
+                        </div>
+                    </td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            <a href="/members/{{ m.id }}/edit" class="bl-icon-btn" aria-label="{{ m.full_name }} bearbeiten">{{ ui.icon('edit') }}</a>
+                            <a href="/members/{{ m.id }}" class="bl-icon-btn" aria-label="{{ m.full_name }} öffnen">{{ ui.icon('chevron-right') }}</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% elif total > 0 %}
+    {% call ui.empty('Keine Einträge auf dieser Seite', 'Diese Seite gibt es nicht (mehr).', 'list') %}
+        <a href="?search={{ search | urlencode }}&page=1" class="btn btn-outline-secondary">{{ ui.icon('arrow-left') }} Zur ersten Seite</a>
+    {% endcall %}
+    {% elif search %}
+    {% call ui.empty('Keine Treffer', 'Für „' ~ search ~ '“ wurde kein Mitglied gefunden.', 'search') %}
+        <a href="/members/" class="btn btn-outline-secondary">{{ ui.icon('x') }} Suche zurücksetzen</a>
+    {% endcall %}
+    {% else %}
+    {% call ui.empty('Noch keine Mitglieder', 'Die Adresskartei ist noch leer.', 'users') %}
+        <a href="/members/new" class="btn btn-outline-secondary">{{ ui.icon('user-plus') }} Erstes Mitglied erfassen</a>
+    {% endcall %}
+    {% endif %}
+</section>
+
+{# ── Seitennavigation ── #}
+{% if pages > 1 %}
+<nav class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4" aria-label="Seiten">
+    <span class="small text-muted tabular">
+        {{ (page - 1) * per_page + 1 }}–{{ [page * per_page, total] | min }} von {{ total }}
+    </span>
+    <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            <a class="page-link" href="?search={{ search | urlencode }}&page={{ page - 1 }}" aria-label="Vorherige Seite">{{ ui.icon('arrow-left', 'bl-icon-sm') }}</a>
+        </li>
+        {% for p in range(1, pages + 1) %}
+            {% if p == 1 or p == pages or (p >= page - 2 and p <= page + 2) %}
+            <li class="page-item {% if p == page %}active{% endif %}">
+                <a class="page-link" href="?search={{ search | urlencode }}&page={{ p }}"{% if p == page %} aria-current="page"{% endif %}>{{ p }}</a>
+            </li>
+            {% elif p == page - 3 or p == page + 3 %}
+            <li class="page-item disabled"><span class="page-link">…</span></li>
+            {% endif %}
+        {% endfor %}
+        <li class="page-item {% if page >= pages %}disabled{% endif %}">
+            <a class="page-link" href="?search={{ search | urlencode }}&page={{ page + 1 }}" aria-label="Nächste Seite">{{ ui.icon('arrow-right', 'bl-icon-sm') }}</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Ganze Tabellenzeile klickbar – echte Links bleiben für Tastatur & Mittelklick */
+document.querySelectorAll('tr.bl-row-link[data-href]').forEach(function (row) {
+    row.addEventListener('click', function (e) {
+        if (e.target.closest('a, button, input, label')) return;
+        if (window.getSelection && String(window.getSelection())) return;
+        window.location.href = row.dataset.href;
+    });
+});
+</script>
 {% endblock %}

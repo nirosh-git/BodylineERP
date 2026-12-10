@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Periodensperre – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Periodensperre</li>{% endblock %}
+{% block content %}
+{{ ui.page_head('Periodensperre', eyebrow='Buchhaltung', subtitle=('Gesperrt bis ' ~ aktuell.gesperrt_bis.strftime('%d.%m.%Y')) if aktuell else 'Keine Periode gesperrt', eyebrow_icon='key') }}
+{% set aktiv = 'sperre' %}{% include "buchhaltung/_nav.html" %}
+<div class="bl-bento bl-stagger">
+  <section class="bl-tile span-5" aria-labelledby="ps-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="ps-title">Periode abschliessen</h2><span class="bl-tile-icon is-warning">{{ ui.icon('key') }}</span></div>
+    <form method="post" action="/buchhaltung/periodensperre" class="row g-3">
+      <div class="col-12"><label class="form-label" for="p-bis">Gesperrt bis und mit</label>
+        <input type="date" class="form-control" id="p-bis" name="gesperrt_bis" value="{{ (aktuell.gesperrt_bis if aktuell and aktuell.gesperrt_bis > vorschlag else vorschlag) }}" required></div>
+      <div class="col-12"><label class="form-label" for="p-notiz">Notiz</label>
+        <input type="text" class="form-control" id="p-notiz" name="notiz" maxlength="200" placeholder="z.B. Monat an Treuhand übergeben">
+        <div class="form-text">Ein früheres Datum (Sperre zurücknehmen) braucht eine Begründung und bleibt im Verlauf sichtbar.</div></div>
+      <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary">{{ ui.icon('key') }} Sperre setzen</button></div>
+    </form>
+    <div class="alert alert-info small mt-3 mb-0">{{ ui.icon('info') }}
+      <div>Buchungen bis zum Sperrdatum sind unveränderlich (OR 958f / GeBüV). Ändert sich danach ein Beleg (Rechnung, Zahlung, Abo), bucht der Abgleich eine Gegenbuchung am ersten offenen Tag und bucht neu. Tipp: jeden Monat nach dem Treuhand-Export sperren.</div></div>
+  </section>
+  <section class="bl-tile p-0 span-7" aria-labelledby="pv-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2"><h2 class="bl-tile-title" id="pv-title">Verlauf</h2></div>
+    {% if verlauf %}
+    <div class="table-responsive"><table class="table align-middle mb-0">
+      <thead><tr><th>Gesperrt bis</th><th>Erfasst</th><th>Von</th><th>Notiz</th></tr></thead>
+      <tbody>{% for s in verlauf %}<tr class="{{ '' if loop.first else 'text-muted' }}"><td class="tabular fw-semibold">{{ s.gesperrt_bis.strftime('%d.%m.%Y') }}{% if loop.first %} <span class="bl-status is-success">gültig</span>{% endif %}</td>
+        <td class="tabular small">{{ s.gesperrt_am.strftime('%d.%m.%Y %H:%M') }}</td><td class="small">{{ s.gesperrt_von or '' }}</td><td class="small">{{ s.notiz or '' }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}{{ ui.empty('Noch keine Sperre', 'Alle Perioden sind offen.', 'key') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

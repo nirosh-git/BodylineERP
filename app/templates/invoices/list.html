@@ -1,146 +1,121 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Rechnungen – Bodyline{% endblock %}
 {% block breadcrumb %}<li class="breadcrumb-item active">Rechnungen</li>{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Rechnungen</h2>
-    <div class="d-flex gap-2">
-        <a href="/invoices/new" class="btn btn-primary">&#x2795; Neue Rechnung</a>
-        {% if current_user and current_user.role >= 2 %}
-        <a href="/invoices/bank-import" class="btn btn-outline-warning">&#x1F3E6; Bankauszug Import</a>
-        {% endif %}
-        <a href="/reports/export-excel?report_type=invoices" class="btn btn-outline-success">&#x1F4E5; Excel</a>
-    </div>
+{% set status_labels = {'draft': 'Entwurf', 'sent': 'Offen', 'partial': 'Teilbezahlt', 'overdue': 'Überfällig', 'paid': 'Bezahlt'} %}
+{% set q = ('&search=' ~ (search | urlencode)) if search else '' %}
+
+{% call ui.page_head('Rechnungen', eyebrow='Finanzen', eyebrow_icon='receipt',
+                     subtitle=total ~ ' Rechnung' ~ ('' if total == 1 else 'en')
+                              ~ ((' · ' ~ status_labels.get(status_filter, status_filter)) if status_filter else '')
+                              ~ ((' · «' ~ search ~ '»') if search else '')) %}
+  <a href="/reports/export-excel?report_type=invoices" class="btn btn-outline-secondary">{{ ui.icon('download') }} Excel</a>
+  {% if current_user and current_user.role >= 2 %}
+  <a href="/invoices/bank-import" class="btn btn-outline-secondary">{{ ui.icon('bank') }} Bankauszug importieren</a>
+  {% endif %}
+  <a href="/invoices/new" class="btn btn-primary">{{ ui.icon('plus') }} Rechnung erstellen</a>
+{% endcall %}
+
+<div class="bl-toolbar">
+  <form method="GET" action="/invoices/" class="bl-search" role="search">
+    {{ ui.icon('search') }}
+    <input type="search" name="search" class="form-control" placeholder="Rechnungs-Nr. oder Mitglied …"
+           value="{{ search }}" aria-label="Rechnungen durchsuchen">
+    {% if status_filter %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+  </form>
+  <nav class="d-flex flex-wrap gap-2" aria-label="Nach Status filtern">
+    <a class="bl-chip {{ 'active' if not status_filter }}" href="/invoices/{{ ('?' ~ q[1:]) if q else '' }}"
+       {% if not status_filter %}aria-current="page"{% endif %}>Alle</a>
+    {% for key in ['draft', 'sent', 'partial', 'overdue', 'paid'] %}
+    <a class="bl-chip {{ 'active' if status_filter == key }}" href="?status={{ key }}{{ q }}"
+       {% if status_filter == key %}aria-current="page"{% endif %}>{{ status_labels[key] }}</a>
+    {% endfor %}
+  </nav>
+  {% if search or status_filter %}
+  <a href="/invoices/" class="btn btn-ghost btn-sm">{{ ui.icon('x', 'bl-icon-sm') }} Zurücksetzen</a>
+  {% endif %}
 </div>
 
-<!-- Filter Bar -->
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-body py-2">
-        <form method="GET" class="row g-2 align-items-center">
-            <div class="col-md-5">
-                <input type="text" name="search" class="form-control form-control-sm"
-                       placeholder="Suche nach Rechnungs-Nr, Mitglied..." value="{{ search }}">
+<div class="bl-tile p-0">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Nr.</th>
+          <th>Mitglied</th>
+          <th>Datum</th>
+          <th>Fällig</th>
+          <th class="text-end">Total</th>
+          <th class="text-end">Bezahlt</th>
+          <th class="text-end">Offen</th>
+          <th>Status</th>
+          <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        {% set overdue = inv.due_date and inv.due_date < today and inv.status not in ['paid', 'cancelled'] %}
+        <tr>
+          <td><a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a></td>
+          <td>
+            {% if inv.member %}
+            <a href="/members/{{ inv.member_id }}" class="bl-person">
+              {{ ui.avatar(inv.member, 'sm') }}
+              <span class="bl-person-name">{{ inv.member.full_name }}</span>
+            </a>
+            {% else %}<span class="text-muted">–</span>{% endif %}
+          </td>
+          <td class="tabular small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
+          <td class="tabular small">
+            {% if inv.due_date %}
+              {% if overdue %}
+              <span class="text-danger fw-semibold d-inline-flex align-items-center gap-1">{{ ui.icon('clock', 'bl-icon-sm') }}{{ inv.due_date.strftime('%d.%m.%Y') }}</span>
+              {% else %}{{ inv.due_date.strftime('%d.%m.%Y') }}{% endif %}
+            {% else %}<span class="text-muted">–</span>{% endif %}
+          </td>
+          <td class="text-end tabular">{{ inv.total | chf }}</td>
+          <td class="text-end tabular {{ 'text-success' if inv.paid_amount else 'text-muted' }}">{{ inv.paid_amount | chf }}</td>
+          <td class="text-end tabular {{ 'text-danger fw-semibold' if inv.open_amount > 0 else 'text-muted' }}">{{ inv.open_amount | chf }}</td>
+          <td>{{ ui.invoice_status(inv.status) }}</td>
+          <td class="text-end">
+            <div class="d-inline-flex gap-1">
+              <a href="/invoices/{{ inv.id }}/pdf" class="bl-icon-btn" target="_blank" rel="noopener" aria-label="PDF {{ inv.invoice_nr }}" title="PDF / QR-Rechnung">{{ ui.icon('download') }}</a>
+              <a href="/invoices/{{ inv.id }}" class="bl-icon-btn" aria-label="Rechnung {{ inv.invoice_nr }} öffnen" title="Öffnen">{{ ui.icon('chevron-right') }}</a>
             </div>
-            <div class="col-md-3">
-                <select name="status" class="form-select form-select-sm">
-                    <option value="">Alle Status</option>
-                    <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Entwurf</option>
-                    <option value="sent" {% if status_filter == 'sent' %}selected{% endif %}>Gesendet</option>
-                    <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Bezahlt</option>
-                    <option value="partial" {% if status_filter == 'partial' %}selected{% endif %}>Teilzahlung</option>
-                    <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>Überfällig</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-sm btn-primary w-100">Filtern</button>
-            </div>
-            <div class="col-md-2">
-                {% if search or status_filter %}
-                <a href="/invoices/" class="btn btn-sm btn-outline-secondary w-100">Zurücksetzen</a>
-                {% endif %}
-            </div>
-        </form>
-    </div>
-</div>
-
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <span class="fw-semibold">{{ total }} Rechnungen</span>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>Rechnungs-Nr</th>
-                        <th>Datum</th>
-                        <th>Fällig</th>
-                        <th>Mitglied</th>
-                        <th class="text-end">Total CHF</th>
-                        <th class="text-end">Bezahlt CHF</th>
-                        <th class="text-end">Offen CHF</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for inv in invoices %}
-                    <tr>
-                        <td>
-                            <a href="/invoices/{{ inv.id }}" class="fw-semibold text-decoration-none">
-                                {{ inv.invoice_nr }}
-                            </a>
-                        </td>
-                        <td class="small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
-                        <td class="small">
-                            {% if inv.due_date %}
-                                {% if inv.due_date < today and inv.status not in ['paid', 'cancelled'] %}
-                                <span class="text-danger fw-semibold">{{ inv.due_date.strftime('%d.%m.%Y') }}</span>
-                                {% else %}
-                                {{ inv.due_date.strftime('%d.%m.%Y') }}
-                                {% endif %}
-                            {% else %}—{% endif %}
-                        </td>
-                        <td>
-                            {% if inv.member %}
-                            <a href="/members/{{ inv.member_id }}" class="text-decoration-none">
-                                {{ inv.member.full_name }}
-                            </a>
-                            {% else %}—{% endif %}
-                        </td>
-                        <td class="text-end">{{ "%.2f"|format(inv.total) }}</td>
-                        <td class="text-end text-success">{{ "%.2f"|format(inv.paid_amount) }}</td>
-                        <td class="text-end {% if inv.open_amount > 0 %}text-danger fw-bold{% endif %}">
-                            {{ "%.2f"|format(inv.open_amount) }}
-                        </td>
-                        <td>
-                            {% set s = inv.status %}
-                            <span class="badge
-                                {% if s == 'paid' %}bg-success
-                                {% elif s == 'overdue' %}bg-danger
-                                {% elif s == 'partial' %}bg-warning text-dark
-                                {% elif s == 'sent' %}bg-info text-dark
-                                {% else %}bg-secondary{% endif %}">
-                                {% if s == 'paid' %}Bezahlt
-                                {% elif s == 'overdue' %}Überfällig
-                                {% elif s == 'partial' %}Teilzahlung
-                                {% elif s == 'sent' %}Gesendet
-                                {% elif s == 'draft' %}Entwurf
-                                {% elif s == 'cancelled' %}Storniert
-                                {% else %}{{ s }}{% endif %}
-                            </span>
-                        </td>
-                        <td>
-                            <div class="d-flex gap-1">
-                                <a href="/invoices/{{ inv.id }}" class="btn btn-xs btn-outline-primary">&#x1F441;</a>
-                                <a href="/invoices/{{ inv.id }}/pdf" class="btn btn-xs btn-outline-secondary" target="_blank">PDF</a>
-                            </div>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="9" class="text-center text-muted py-5">
-                            Keine Rechnungen gefunden.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-    {% if pages > 1 %}
-    <div class="card-footer bg-white">
-        <nav>
-            <ul class="pagination pagination-sm mb-0 justify-content-center">
-                {% for p in range(1, pages + 1) %}
-                <li class="page-item {% if p == page %}active{% endif %}">
-                    <a class="page-link" href="?search={{ search }}&status={{ status_filter }}&page={{ p }}">{{ p }}</a>
-                </li>
-                {% endfor %}
-            </ul>
-        </nav>
-    </div>
-    {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9">
+            {% if search or status_filter %}
+            {% call ui.empty('Keine Rechnungen gefunden', 'Passe Suche oder Filter an.', 'search') %}
+              <a href="/invoices/" class="btn btn-outline-secondary">Filter zurücksetzen</a>
+            {% endcall %}
+            {% else %}
+            {% call ui.empty('Noch keine Rechnungen', 'Erstelle die erste Rechnung.', 'receipt') %}
+              <a href="/invoices/new" class="btn btn-primary">{{ ui.icon('plus') }} Rechnung erstellen</a>
+            {% endcall %}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pages > 1 %}
+  <nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-top" aria-label="Seiten">
+    <span class="small text-muted">Seite {{ page }} von {{ pages }} · {{ per_page }} pro Seite</span>
+    <ul class="pagination pagination-sm mb-0">
+      {% for p in range(1, pages + 1) %}
+      <li class="page-item {% if p == page %}active{% endif %}">
+        <a class="page-link" href="?search={{ search | urlencode }}&status={{ status_filter }}&page={{ p }}"
+           {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
 </div>
 {% endblock %}

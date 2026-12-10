@@ -3,10 +3,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse, JSON
 from app.templates_config import get_templates
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.invoice import Invoice, Payment, Reminder
+from app.models.invoice import Invoice, Payment, Reminder, PAYMENT_METHODS
 from app.models.member import Member
-from app.models.contract import MemberContract
-from app.models.article import Article
+from app.models.contract import MemberContract, ContractType
 from app.auth import require_empfang, require_buero
 from datetime import date, datetime, timedelta
 from typing import Optional
@@ -78,7 +77,9 @@ async def invoice_new(
     current_user=Depends(require_empfang)
 ):
     members = db.query(Member).filter(Member.is_active == True).order_by(Member.nachname).all()
-    articles = db.query(Article).filter(Article.is_active == True).order_by(Article.name).all()
+    contract_types = db.query(ContractType).filter(
+        ContractType.is_active == True
+    ).order_by(ContractType.name).all()
     selected_member = None
     if member_id:
         selected_member = db.query(Member).filter(Member.id == member_id).first()
@@ -87,7 +88,7 @@ async def invoice_new(
         "request": request,
         "invoice": None,
         "members": members,
-        "articles": articles,
+        "contract_types": contract_types,
         "selected_member": selected_member,
         "next_invoice_nr": get_next_invoice_nr(db),
         "today": date.today(),
@@ -117,7 +118,9 @@ async def invoice_create(
         item.get("quantity", 1) * item.get("unit_price", 0) * item.get("vat_rate", MWST_NORMAL) / 100
         for item in items
     )
-    total = subtotal + vat_amount
+    subtotal = round(subtotal, 2)
+    vat_amount = round(vat_amount, 2)
+    total = round(subtotal + vat_amount, 2)
 
     invoice = Invoice(
         member_id=member_id,
@@ -260,12 +263,15 @@ async def add_payment(
     pay_date: str = Form(...),
     reference_nr: str = Form(""),
     notes: str = Form(""),
+    payment_method: str = Form("bank"),
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
     invoice = db.query(Invoice).filter(Invoice.id == invoice_id).first()
     if not invoice:
         raise HTTPException(status_code=404, detail="Rechnung nicht gefunden")
+    if payment_method not in PAYMENT_METHODS:
+        raise HTTPException(status_code=400, detail="Ungültige Zahlungsart")
 
     payment = Payment(
         invoice_id=invoice_id,
@@ -273,6 +279,7 @@ async def add_payment(
         date=date.fromisoformat(pay_date),
         reference_nr=reference_nr or None,
         notes=notes or None,
+        payment_method=payment_method,
     )
     db.add(payment)
 

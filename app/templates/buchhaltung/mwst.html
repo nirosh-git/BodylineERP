@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set z = e.ziffern %}
+{% block title %}MWST-Abrechnung – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">MWST-Abrechnung</li>{% endblock %}
+{% block content %}
+{% set meth_label = {'effektiv': 'effektive Methode', 'saldo': 'Saldosteuersatz', 'befreit': 'nicht MWST-pflichtig'}[e.methode] %}
+{% call ui.page_head('MWST-Abrechnung', eyebrow='Buchhaltung', subtitle=label ~ ' · ' ~ meth_label ~ ' · ' ~ e.art ~ 'e Entgelte', eyebrow_icon='calculator') %}
+  <a href="/buchhaltung/einstellungen" class="btn btn-outline-secondary">{{ ui.icon('settings') }} Methode</a>
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+{% set aktiv = 'mwst' %}{% include "buchhaltung/_nav.html" %}
+
+<form method="get" class="bl-toolbar d-print-none" aria-label="Periode">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-p">Periode</label>
+    <select id="f-p" name="periode" class="form-select">{% for p in perioden %}<option value="{{ p[0] }}" {{ 'selected' if p[0] == key }}>{{ p[1] }}</option>{% endfor %}</select></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+
+{% if abr_aktiv %}<div class="alert alert-info d-flex gap-2">{{ ui.icon('info') }}<div>Festgehaltene Abrechnung vom {{ abr_aktiv.erstellt_am.strftime('%d.%m.%Y %H:%M') }} ({{ abr_aktiv.erstellt_von or '' }}) – die Zahlen ändern sich nicht mehr. Für eine Neuberechnung zuerst stornieren.</div></div>{% endif %}
+{% for w in e.warnungen %}<div class="alert alert-warning d-flex gap-2">{{ ui.icon('alert') }}<div>{{ w }}</div></div>{% endfor %}
+
+<div class="bl-bento bl-stagger">
+  <section class="bl-tile p-0 span-7" aria-labelledby="z-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2"><h2 class="bl-tile-title" id="z-title">Ziffern ESTV-Formular · {{ e.von.strftime('%d.%m.%Y') }} – {{ e.bis.strftime('%d.%m.%Y') }}</h2><span class="bl-tile-icon is-danger">{{ ui.icon('calculator') }}</span></div>
+    <div class="table-responsive"><table class="table align-middle mb-0">
+      <thead><tr><th>Ziffer</th><th>Bezeichnung</th><th class="text-end">Umsatz</th><th class="text-end">Steuer</th></tr></thead>
+      <tbody>
+        <tr><td class="tabular fw-semibold">200</td><td>Total der vereinbarten bzw. vereinnahmten Entgelte</td><td class="text-end tabular">{{ z['200'] | chf }}</td><td></td></tr>
+        {% if z['220'] %}<tr><td class="tabular">220</td><td>Befreite Leistungen (Art. 23)</td><td class="text-end tabular">{{ z['220'] | chf }}</td><td></td></tr>{% endif %}
+        {% if z['230'] %}<tr><td class="tabular">230</td><td>Von der Steuer ausgenommene Leistungen (Art. 21)</td><td class="text-end tabular">{{ z['230'] | chf }}</td><td></td></tr>{% endif %}
+        {% for nr, lab in [('221', 'Leistungen im Ausland'), ('225', 'Meldeverfahren'), ('235', 'Entgeltsminderungen'), ('280', 'Diverses')] %}{% if z[nr] %}<tr><td class="tabular">{{ nr }}</td><td>{{ lab }}</td><td class="text-end tabular">{{ z[nr] | chf }}</td><td></td></tr>{% endif %}{% endfor %}
+        <tr><td class="tabular">289</td><td>Total Abzüge</td><td class="text-end tabular">{{ z['289'] | chf }}</td><td></td></tr>
+        <tr><td class="tabular fw-semibold">299</td><td class="fw-semibold">Steuerbarer Gesamtumsatz</td><td class="text-end tabular fw-semibold">{{ z['299'] | chf }}</td><td></td></tr>
+        <tr class="table-secondary"><td colspan="4" class="small fw-semibold text-uppercase">Steuerberechnung</td></tr>
+        {% for s in e.saetze %}
+        <tr><td class="tabular">{{ s.ziffern[0] }} / {{ s.ziffern[1] }}</td>
+          <td>{% if s.art == 'saldo' %}Saldosteuersatz {{ '%g' % s.satz }} %{% if s.taetigkeit %} (Tätigkeit {{ s.taetigkeit }}){% endif %} · Umsatz brutto{% else %}{{ {'normal': 'Normalsatz', 'reduziert': 'Reduzierter Satz', 'beherbergung': 'Beherbergung'}[s.code] }} {{ '%g' % s.satz }} %{% endif %}</td>
+          <td class="text-end tabular">{{ s.umsatz | chf }}</td><td class="text-end tabular fw-semibold">{{ s.steuer | chf }}</td></tr>
+        {% else %}<tr><td colspan="4" class="text-muted small">Keine steuerbaren Umsätze.</td></tr>{% endfor %}
+        <tr class="table-warning"><td class="tabular fw-bold">399</td><td class="fw-bold">Total geschuldete Steuer</td><td></td><td class="text-end tabular fw-bold">{{ z['399'] | chf }}</td></tr>
+        {% if e.methode != 'saldo' %}
+        <tr><td class="tabular">400</td><td>Vorsteuer auf Material- und Dienstleistungsaufwand (Konto 1170)</td><td></td><td class="text-end tabular">{{ z['400'] | chf }}</td></tr>
+        <tr><td class="tabular">405</td><td>Vorsteuer auf Investitionen und übrigem Betriebsaufwand (Konto 1171)</td><td></td><td class="text-end tabular">{{ z['405'] | chf }}</td></tr>
+        {% endif %}
+        {% if z['415'] %}<tr><td class="tabular">415</td><td>Vorsteuerkorrekturen</td><td></td><td class="text-end tabular">−{{ z['415'] | chf }}</td></tr>{% endif %}
+        {% if z['420'] %}<tr><td class="tabular">420</td><td>Vorsteuerkürzungen</td><td></td><td class="text-end tabular">−{{ z['420'] | chf }}</td></tr>{% endif %}
+        <tr><td class="tabular">479</td><td>Total Vorsteuer</td><td></td><td class="text-end tabular">{{ z['479'] | chf }}</td></tr>
+        <tr class="table-warning"><td class="tabular fw-bold">500</td><td class="fw-bold">{{ 'Zu bezahlender Betrag' if z['500'] >= 0 else 'Guthaben' }}</td><td></td><td class="text-end tabular fw-bold fs-5">{{ z['500'] | chf }}</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <div class="span-5 d-flex flex-column gap-3">
+    <section class="bl-tile" aria-labelledby="a-title">
+      <div class="bl-tile-head"><h2 class="bl-tile-title" id="a-title">Abstimmung mit dem Journal</h2></div>
+      {% set a = e.abstimmung %}
+      <ul class="bl-feed">
+        <li><span class="flex-grow-1 text-muted">Umsatz netto laut Belegen</span><span class="tabular">{{ a.umsatz_netto_belege | chf }}</span></li>
+        <li><span class="flex-grow-1 text-muted">Umsatz netto laut Journal (MWST-Zeilen)</span><span class="tabular">{{ a.ertrag_buchhaltung | chf }}</span></li>
+        <li><span class="flex-grow-1">Differenz Umsatz</span><span class="tabular fw-semibold {{ 'text-danger' if a.diff_umsatz|abs > 0.05 }}">{{ a.diff_umsatz | chf }}</span></li>
+        <li><span class="flex-grow-1 text-muted">Konto 2200 (Haben − Soll) in der Periode</span><span class="tabular">{{ a.steuerkonto_2200 | chf }}</span></li>
+        <li><span class="flex-grow-1 text-muted">Ziffer 399</span><span class="tabular">{{ a.steuer_399 | chf }}</span></li>
+        <li><span class="flex-grow-1">Differenz Steuer</span><span class="tabular fw-semibold {{ 'text-danger' if a.diff_steuer|abs > 0.05 }}">{{ a.diff_steuer | chf }}</span></li>
+        <li><span class="flex-grow-1 text-muted">Vorsteuerkonten 1170 + 1171</span><span class="tabular">{{ a.vorsteuer_konten | chf }}</span></li>
+      </ul>
+      <p class="small text-muted mt-2 mb-0">Die Abo-Abgrenzung (2030 → 3400) betrifft nur den Ertrag. Die MWST wird beim Stellen der Rechnung geschuldet (vereinbart) bzw. bei Zahlung (vereinnahmt, mit ESTV-Bewilligung).</p>
+    </section>
+
+    {% if not abr_aktiv %}
+    <section class="bl-tile d-print-none" aria-labelledby="f-title">
+      <div class="bl-tile-head"><h2 class="bl-tile-title" id="f-title">Abrechnung festhalten</h2></div>
+      <form method="post" action="/buchhaltung/mwst/festhalten" class="row g-2">
+        <input type="hidden" name="periode" value="{{ key }}">
+        {% for nr, lab in [('221', 'Leistungen im Ausland'), ('225', 'Meldeverfahren'), ('235', 'Entgeltsminderungen'), ('280', 'Diverses'), ('415', 'Vorsteuerkorrekturen'), ('420', 'Vorsteuerkürzungen')] %}
+        <div class="col-6"><label class="form-label small mb-0" for="m-{{ nr }}">Ziff. {{ nr }} {{ lab }}</label><input class="form-control form-control-sm" id="m-{{ nr }}" name="z{{ nr }}" inputmode="decimal" placeholder="0.00"></div>
+        {% endfor %}
+        <div class="col-12 small text-muted">Speichert die Ziffern unveränderlich (z.B. nach dem Einreichen im ESTV-Portal). Die Zahlung an die ESTV als Buchung 2200 an 1020 erfassen.</div>
+        <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary">{{ ui.icon('check') }} Festhalten</button></div>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if festgehalten %}
+    <section class="bl-tile" aria-labelledby="h-title">
+      <div class="bl-tile-head"><h2 class="bl-tile-title" id="h-title">Festgehalten</h2></div>
+      <ul class="bl-feed">
+        {% for x in festgehalten %}
+        <li><span class="flex-grow-1">{{ x.erstellt_am.strftime('%d.%m.%Y') }} · Ziff. 500 {{ x.zahllast | chf }}</span>
+          {% if x.status == 'abgerechnet' %}<span class="bl-status is-success">gültig</span>
+          <form method="post" action="/buchhaltung/mwst/{{ x.id }}/storno" onsubmit="return confirm('Festgehaltene Abrechnung stornieren?');"><button class="btn btn-ghost btn-sm" type="submit">Stornieren</button></form>
+          {% else %}<span class="bl-status is-muted">storniert</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

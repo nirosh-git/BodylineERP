@@ -1,55 +1,84 @@
+{% import "_ui.html" as ui %}
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Anmelden – Bodyline ERP</title>
+    <title>Anmelden – Bodyline</title>
+    <script>(function(){try{var t=localStorage.getItem('bl-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+    <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=barlow:400,500,600,700|barlow-condensed:500,600,700&display=swap">
     <link rel="stylesheet" href="/static/css/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/bodyline.css">
 </head>
-<body class="login-body">
-<div class="login-wrapper d-flex align-items-center justify-content-center min-vh-100">
-    <div class="login-card card shadow-lg" style="width: 400px;">
-        <div class="card-body p-5">
-            <div class="text-center mb-4">
-                <div class="login-logo mb-3">
-                    <span class="display-4 fw-bold text-primary">BL</span>
-                </div>
-                <h3 class="fw-bold text-dark">BODYLINE</h3>
-                <p class="text-muted small">Fitness Center Management</p>
+<body>
+{% include "_icons.html" %}
+<div class="bl-auth">
+    <section class="bl-auth-art" aria-hidden="true">
+        <div class="bl-brand" style="color: inherit;">
+            <img src="/static/img/logo.svg" alt="">
+            <span class="bl-brand-word">BODYLINE<small>STUDIO</small></span>
+        </div>
+        <div>
+            <div class="bl-auth-claim">Energie,<br>nicht<br><span>Verwaltung.</span></div>
+            <svg class="bl-auth-pulse mt-4" viewBox="0 0 520 80" fill="none">
+                <path class="bl-pulse-path" d="M0 40h150l18-30 26 60 22-44 12 14h292" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </div>
+        <p class="mb-0" style="color: var(--ink-350); position: relative; z-index: 1;">Check-in, Mitglieder, Abos und Zahlungen an einem Ort.</p>
+    </section>
+
+    <main class="bl-auth-form">
+        <div class="bl-auth-card bl-stagger">
+            <div>
+                <div class="bl-eyebrow">Willkommen zurück</div>
+                <h1 class="bl-title mb-1">Anmelden</h1>
+                <p class="text-muted mb-4">Mit deinem Bodyline-Konto.</p>
             </div>
 
             {% if error %}
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                <strong>Fehler:</strong> {{ error }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <div class="alert alert-danger" role="alert">
+                {{ ui.icon('alert', 'text-danger') }}<div>{{ error }}</div>
             </div>
             {% endif %}
 
-            <form method="POST" action="/auth/login">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Benutzername</label>
-                    <input type="text" name="username" class="form-control form-control-lg"
-                           placeholder="Benutzername" autofocus required>
+            <form method="POST" action="/auth/login" class="d-grid gap-3">
+                <div>
+                    <label class="form-label" for="username">Benutzername</label>
+                    <input type="text" id="username" name="username" class="form-control form-control-lg"
+                           autocomplete="username" autofocus required>
                 </div>
-                <div class="mb-4">
-                    <label class="form-label fw-semibold">Passwort</label>
-                    <input type="password" name="password" class="form-control form-control-lg"
-                           placeholder="Passwort" required>
+                <div>
+                    <label class="form-label" for="password">Passwort</label>
+                    <div class="position-relative">
+                        <input type="password" id="password" name="password" class="form-control form-control-lg pe-5"
+                               autocomplete="current-password" required>
+                        <button type="button" class="bl-icon-btn position-absolute top-50 end-0 translate-middle-y me-1"
+                                id="pw-toggle" aria-label="Passwort anzeigen" aria-pressed="false">{{ ui.icon('key') }}</button>
+                    </div>
                 </div>
-                <button type="submit" class="btn btn-primary btn-lg w-100 fw-bold">
-                    Anmelden
+                <button type="submit" class="btn btn-primary btn-lg w-100 mt-2">
+                    Anmelden {{ ui.icon('arrow-right') }}
                 </button>
             </form>
 
-            <div class="text-center mt-4">
-                <a href="/checkin/terminal" class="text-muted small text-decoration-none">
-                    &larr; Zur Zutrittskontrolle
-                </a>
-            </div>
+            <a href="/checkin/terminal" class="bl-app-tile mt-4">
+                <span class="bl-tile-icon is-success">{{ ui.icon('scan') }}</span>
+                <span><strong>Kiosk starten</strong><small>Check-in-Terminal für den Empfang</small></span>
+                {{ ui.icon('chevron-right', 'ms-auto text-muted') }}
+            </a>
         </div>
-    </div>
+    </main>
 </div>
-<script src="/static/js/bootstrap.bundle.min.js"></script>
+<script>
+document.getElementById('pw-toggle').addEventListener('click', function () {
+  const pw = document.getElementById('password');
+  const show = pw.type === 'password';
+  pw.type = show ? 'text' : 'password';
+  this.setAttribute('aria-pressed', show);
+  this.setAttribute('aria-label', show ? 'Passwort verbergen' : 'Passwort anzeigen');
+});
+</script>
 </body>
 </html>

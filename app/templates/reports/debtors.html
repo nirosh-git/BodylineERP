@@ -1,121 +1,134 @@
 {% extends "base.html" %}
-{% block title %}Debitorenkontrolle – Bodyline{% endblock %}
-{% block breadcrumb %}<li class="breadcrumb-item active">Debitorenkontrolle</li>{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Debitoren – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Debitoren</li>{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Debitorenkontrolle</h2>
-    <div class="d-flex gap-2">
-        <a href="/reports/export-excel?report_type=debtors" class="btn btn-outline-success">&#x1F4E5; Excel</a>
-    </div>
-</div>
+{% set invoice_count = debtors | map(attribute='invoices') | map('length') | sum %}
 
-<!-- Summary -->
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card border-danger shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 fw-bold text-danger">CHF {{ "%.2f"|format(total_open) }}</div>
-                <div class="text-muted">Total offene Beträge</div>
-            </div>
-        </div>
+{% call ui.page_head('Debitoren', eyebrow='Finanzen', subtitle='Offene Posten nach Mitglied, grösste Beträge zuerst', eyebrow_icon='wallet') %}
+  <a href="/reports/export-excel?report_type=debtors" class="btn btn-outline-secondary">{{ ui.icon('download') }} Excel</a>
+{% endcall %}
+
+<div class="bl-bento bl-stagger mb-4">
+    <div class="bl-tile is-hero span-4">
+        {{ ui.stat(total_open | chf(false), 'Total offene Beträge', 'wallet', 'danger' if total_open else 'success', 'CHF') }}
     </div>
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 fw-bold">{{ debtors|length }}</div>
-                <div class="text-muted">Debitoren</div>
-            </div>
-        </div>
+    <div class="bl-tile span-4">
+        {{ ui.stat(debtors | length, 'Debitoren', 'users', 'violet') }}
     </div>
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 fw-bold text-warning">
-                    {{ debtors|selectattr('invoices')|list|length }}
-                </div>
-                <div class="text-muted">Mit offenen Rechnungen</div>
-            </div>
-        </div>
+    <div class="bl-tile span-4">
+        {{ ui.stat(invoice_count, 'Offene Rechnung' ~ ('' if invoice_count == 1 else 'en'), 'receipt', 'warning' if invoice_count else '') }}
     </div>
 </div>
 
 {% if debtors %}
-{% for d in debtors %}
-<div class="card border-0 shadow-sm mb-3">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <div>
-            <a href="/members/{{ d.member.id }}" class="fw-bold text-decoration-none fs-6">
-                {{ d.member.full_name }}
+<div class="bl-toolbar">
+    <div class="bl-search">
+        {{ ui.icon('search') }}
+        <input type="search" id="debtor-search" class="form-control" placeholder="Debitor suchen …" aria-label="Debitor suchen" autocomplete="off">
+    </div>
+    <span class="small text-muted ms-auto" id="debtor-hint">{{ debtors | length }} Debitor{{ '' if debtors | length == 1 else 'en' }}</span>
+</div>
+
+<div class="d-grid gap-3" id="debtor-list">
+    {% for d in debtors %}
+    <section class="bl-tile p-0" data-debtor="{{ (d.member.full_name if d.member else '') | lower }} {{ d.member.id if d.member else '' }}">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 px-4 pt-4 pb-3">
+            {% if d.member %}
+            <a href="/members/{{ d.member.id }}" class="bl-person">
+                {{ ui.avatar(d.member) }}
+                <span class="min-w-0">
+                    <span class="bl-person-name d-block">{{ d.member.full_name }}</span>
+                    <span class="bl-person-meta">Nr. {{ d.member.id }} · {{ d.invoices | length }} Rechnung{{ '' if d.invoices | length == 1 else 'en' }}</span>
+                </span>
             </a>
-            <span class="text-muted small ms-2">EDV-{{ d.member.id }}</span>
-            {% if d.member.mobile %}<span class="text-muted small ms-2">&#x1F4F1; {{ d.member.mobile }}</span>{% endif %}
-            {% if d.member.email %}<span class="text-muted small ms-2">&#x2709; {{ d.member.email }}</span>{% endif %}
+            {% else %}
+            <span class="text-muted">Unbekanntes Mitglied</span>
+            {% endif %}
+            <div class="d-flex flex-wrap align-items-center gap-3 ms-auto">
+                {% if d.member and d.member.mobile %}
+                <a href="tel:{{ d.member.mobile | replace(' ', '') }}" class="small text-muted d-inline-flex align-items-center gap-1">{{ ui.icon('phone', 'bl-icon-sm') }}{{ d.member.mobile }}</a>
+                {% endif %}
+                {% if d.member and d.member.email %}
+                <a href="mailto:{{ d.member.email }}" class="small text-muted d-inline-flex align-items-center gap-1">{{ ui.icon('mail', 'bl-icon-sm') }}{{ d.member.email }}</a>
+                {% endif %}
+                <span class="bl-stat-value text-danger" style="font-size: 1.6rem;">{{ d.total_open | chf(false) }}<span class="bl-stat-unit">CHF</span></span>
+            </div>
         </div>
-        <div class="text-danger fw-bold fs-5">CHF {{ "%.2f"|format(d.total_open) }}</div>
-    </div>
-    <div class="card-body p-0">
-        <table class="table table-sm mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Rechnungs-Nr</th>
-                    <th>Datum</th>
-                    <th>Fällig</th>
-                    <th class="text-end">Total CHF</th>
-                    <th class="text-end">Bezahlt CHF</th>
-                    <th class="text-end">Offen CHF</th>
-                    <th>Status</th>
-                    <th>Mahnungen</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for inv in d.invoices %}
-                <tr>
-                    <td><a href="/invoices/{{ inv.id }}" class="text-decoration-none fw-semibold">{{ inv.invoice_nr }}</a></td>
-                    <td class="small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
-                    <td class="small">
-                        {% if inv.due_date %}
-                        <span class="{% if inv.due_date < today %}text-danger{% endif %}">
-                            {{ inv.due_date.strftime('%d.%m.%Y') }}
-                        </span>
-                        {% else %}—{% endif %}
-                    </td>
-                    <td class="text-end">{{ "%.2f"|format(inv.total) }}</td>
-                    <td class="text-end text-success">{{ "%.2f"|format(inv.paid_amount) }}</td>
-                    <td class="text-end text-danger fw-bold">{{ "%.2f"|format(inv.open_amount) }}</td>
-                    <td>
-                        {% set s = inv.status %}
-                        <span class="badge {% if s == 'overdue' %}bg-danger{% elif s == 'partial' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
-                            {% if s == 'overdue' %}Überfällig{% elif s == 'partial' %}Teilzahlung{% else %}Gesendet{% endif %}
-                        </span>
-                    </td>
-                    <td class="small">
-                        {% if inv.reminders %}
-                        <span class="badge bg-warning text-dark">Stufe {{ inv.reminders[-1].level }}</span>
-                        {% else %}
-                        <span class="text-muted">—</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        <div class="d-flex gap-1">
-                            <a href="/invoices/{{ inv.id }}" class="btn btn-xs btn-outline-primary">Details</a>
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Rechnung</th>
+                        <th>Datum</th>
+                        <th>Fällig</th>
+                        <th class="text-end">Total</th>
+                        <th class="text-end">Bezahlt</th>
+                        <th class="text-end">Offen</th>
+                        <th>Status</th>
+                        <th>Mahnung</th>
+                        <th><span class="visually-hidden">Aktion</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in d.invoices %}
+                    <tr>
+                        <td><a href="/invoices/{{ inv.id }}">{{ inv.invoice_nr }}</a></td>
+                        <td class="tabular">{{ inv.date.strftime('%d.%m.%Y') }}</td>
+                        <td class="tabular">
+                            {% if inv.due_date %}
+                            <span class="{{ 'text-danger fw-semibold' if inv.due_date < today }}">{{ inv.due_date.strftime('%d.%m.%Y') }}</span>
+                            {% else %}<span class="text-muted">–</span>{% endif %}
+                        </td>
+                        <td class="text-end tabular">{{ inv.total | chf }}</td>
+                        <td class="text-end tabular text-success">{{ inv.paid_amount | chf }}</td>
+                        <td class="text-end tabular text-danger fw-semibold">{{ inv.open_amount | chf }}</td>
+                        <td>{{ ui.invoice_status(inv.status) }}</td>
+                        <td>
+                            {% if inv.reminders %}
+                            <span class="badge bg-warning">Stufe {{ inv.reminders[-1].level }}</span>
+                            {% else %}<span class="text-muted">–</span>{% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="/invoices/{{ inv.id }}" class="bl-icon-btn" aria-label="Rechnung {{ inv.invoice_nr }} öffnen">{{ ui.icon('chevron-right') }}</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endfor %}
 </div>
-{% endfor %}
+<div class="bl-tile d-none mt-3" id="debtor-none">
+    {{ ui.empty('Kein Treffer', 'Kein Debitor passt zur Suche.', 'search') }}
+</div>
 {% else %}
-<div class="card border-0 shadow-sm">
-    <div class="card-body text-center py-5 text-muted">
-        <div style="font-size:3rem;">&#x1F4B0;</div>
-        <h5 class="mt-2">Keine offenen Beträge</h5>
-        <p>Alle Rechnungen sind bezahlt.</p>
-    </div>
-</div>
+<section class="bl-tile">
+    {{ ui.empty('Keine offenen Beträge', 'Alle Rechnungen sind bezahlt.', 'check-circle') }}
+</section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Debitoren clientseitig filtern (Name oder Nummer) */
+(function () {
+  const input = document.getElementById('debtor-search');
+  if (!input) return;
+  const cards = Array.from(document.querySelectorAll('[data-debtor]'));
+  const none = document.getElementById('debtor-none');
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    cards.forEach((c) => {
+      const hit = !q || c.dataset.debtor.includes(q);
+      c.classList.toggle('d-none', !hit);
+      if (hit) shown++;
+    });
+    none.classList.toggle('d-none', shown > 0);
+  });
+})();
+</script>
 {% endblock %}

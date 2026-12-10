@@ -1,0 +1,140 @@
+{# Kachel "Krankenkasse · Tarif 595" – eingebunden in contracts/detail.html und contracts/payment_done.html.
+   Erwartet: t595 (app.services.tarif595.tile_context), contract, current_user. #}
+{% import "_ui.html" as ui %}
+{% if t595 %}
+{% set res = t595.result %}
+{% set active = t595.active %}
+<section class="bl-tile span-12" aria-labelledby="t595-title" id="tarif595">
+  <div class="bl-tile-head">
+    <h2 class="bl-tile-title" id="t595-title">Krankenkasse · Tarif 595</h2>
+    {% if active %}<span class="bl-status is-success">Beleg Nr. {{ active.invoice_no }}</span>
+    {% elif not t595.billable %}<span class="bl-status is-muted">Nicht abrechenbar</span>
+    {% else %}<span class="bl-status is-info">Noch kein Beleg</span>{% endif %}
+  </div>
+
+  {% if res %}
+  {% set tone = {'success': 'success', 'warning': 'warning', 'error': 'danger', 'info': 'info'}.get(res.kind, 'info') %}
+  <div class="alert alert-{{ tone }} d-flex gap-2" role="status">
+    {{ ui.icon({'success': 'check-circle', 'warning': 'alert', 'danger': 'x-circle', 'info': 'info'}[tone]) }}
+    <div>
+      <div>{% if res.action == 'check' %}<strong>Prüfung:</strong> {% endif %}{{ res.message }}</div>
+      {% if res.xml_error %}<div class="mt-1">Für das XML fehlt: {{ res.xml_error }}</div>{% endif %}
+      {% if res.company_message %}<div class="mt-1">{{ res.company_message }}</div>{% endif %}
+      {% if res.duplicate %}<div class="mt-1">Zu dieser Referenz besteht bereits Beleg Nr. {{ res.duplicate.invoiceNo }}.</div>{% endif %}
+      {% if res.fields %}
+      <ul class="mb-0 mt-1 ps-3">{% for k, v in res.fields.items() %}<li>{{ t595.field_labels.get(k, k) }}: {{ v }}</li>{% endfor %}</ul>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if t595.billable and not active and (not t595.ids_ok or t595.company_hints) %}
+  <div class="alert alert-info d-flex gap-2" role="note">
+    {{ ui.icon('info') }}
+    <div>{% if not t595.ids_ok %}<div>{{ t595.missing_ids_message }} Prüfen ist bereits möglich.</div>{% endif %}{% for h in t595.company_hints %}<div>{{ h }}</div>{% endfor %}</div>
+  </div>
+  {% endif %}
+
+  {% if not t595.billable %}
+  <p class="mb-1">Diese Vertragsart wird nicht über Tarif 595 abgerechnet – es gibt keinen Rückforderungsbeleg.</p>
+  {% if t595.note %}<p class="small text-muted mb-1">{{ t595.note }}</p>{% endif %}
+  {% if not t595.catalog_kind_none and contract.contract_type and current_user.role >= 2 %}
+  <p class="small text-muted mb-0">Ist das Abo abrechenbar, in der <a href="/contracts/types/{{ contract.contract_type_id }}/edit#sec-t595">Vertragsart</a> die Art für Tarif 595 festlegen.</p>
+  {% endif %}
+  {% else %}
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <ul class="bl-feed">
+        <li>
+          <span class="text-muted flex-grow-1">Tarifziffer</span>
+          <span class="text-end"><span class="fw-semibold tabular">{{ t595.code }} × {{ t595.quantity }}</span><span class="d-block small text-muted">{{ t595.label }}</span></span>
+        </li>
+        <li><span class="text-muted flex-grow-1">Abo-Zeitraum</span><span class="tabular">{{ t595.start.strftime('%d.%m.%Y') if t595.start else '–' }} – {{ t595.end.strftime('%d.%m.%Y') if t595.end else '–' }}</span></li>
+        <li><span class="text-muted flex-grow-1">Betrag</span><span class="tabular fw-semibold">{{ (t595.payload.amount | float) | chf }}</span></li>
+        <li><span class="text-muted flex-grow-1">Referenz</span><span class="tabular">{{ t595.payload.externalRef }}</span></li>
+      </ul>
+      {% if t595.note %}<p class="small text-muted mt-2 mb-0">{{ t595.note }}</p>{% endif %}
+    </div>
+    <div class="col-lg-6">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-semibold">Daten des Mitglieds</span>
+        {% if t595.member %}<a href="/members/{{ t595.member.id }}/edit#insurance-title" class="btn btn-ghost btn-sm">{{ ui.icon('edit', 'bl-icon-sm') }} Ergänzen</a>{% endif %}
+      </div>
+      <ul class="list-unstyled mb-0 small d-grid gap-1">
+        {% for item in t595.checklist %}
+        <li class="d-flex align-items-start gap-2">
+          <span class="{{ 'text-success' if item.ok else ('text-danger' if item.required else 'text-warning') }}">{{ ui.icon('check-circle' if item.ok else ('x-circle' if item.required else 'alert'), 'bl-icon-sm') }}</span>
+          <span>{{ item.label }}{% if not item.ok and item.required %} <span class="text-muted">– Pflicht für den Beleg</span>{% elif not item.ok %} <span class="text-muted">– nötig für das XML (Einreichung)</span>{% endif %}{% if item.hint and not item.ok %}<span class="d-block text-muted">{{ item.hint }}</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if t595.problems and not active %}
+      <div class="alert alert-warning small mt-3 mb-0">
+        <div class="fw-semibold">Vor dem Erstellen zu klären:</div>
+        <ul class="mb-0 ps-3">{% for k, v in t595.problems.items() %}<li>{{ v }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if t595.ehepaar %}
+  <div class="alert alert-info d-flex gap-2 small mt-3 mb-0">{{ ui.icon('users') }}<div>Ehepaar-Abo: Der Preis gilt pro Person. Für die zweite Person einen eigenen Vertrag mit Beleg erfassen.</div></div>
+  {% endif %}
+
+  {% if active %}
+  <div class="bl-note mt-3">
+    <div class="d-flex flex-wrap justify-content-between gap-2">
+      <div>
+        <div class="fw-semibold">Beleg Nr. {{ active.invoice_no }} · erstellt {{ active.created_at.strftime('%d.%m.%Y %H:%M') if active.created_at else '' }}</div>
+        <div class="small text-muted">Tarifziffer {{ active.tariff_code }} × {{ active.quantity }} · {{ active.amount | chf }} · Referenz {{ active.external_ref }}</div>
+        {% if active.xml_ok %}<div class="small text-success mt-1">{{ ui.icon('check', 'bl-icon-sm') }} XML 5.0 vollständig – Kundendokumente (Beleg + Barcodeblatt) bereit für die Einreichung bei der Kasse.</div>
+        {% else %}<div class="small text-warning mt-1">{{ ui.icon('alert', 'bl-icon-sm') }} Kein XML 5.0{% if active.xml_error %}: {{ active.xml_error }}{% endif %} Ohne XML gibt es kein Barcodeblatt. Daten ergänzen, Beleg stornieren und neu erstellen.</div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    {% if active %}
+      {% if active.xml_ok %}
+      <a href="/tarif595/belege/{{ active.id }}/dokumente" class="btn btn-outline-secondary" target="_blank" rel="noopener">{{ ui.icon('download') }} Kundendokumente (PDF)</a>
+      {% endif %}
+      <a href="/tarif595/belege/{{ active.id }}/beleg" class="btn {{ 'btn-ghost' if active.xml_ok else 'btn-outline-secondary' }}" target="_blank" rel="noopener">{{ ui.icon('printer') }} Rückforderungsbeleg</a>
+      {% if active.xml_ok %}<a href="/tarif595/belege/{{ active.id }}/xml" class="btn btn-ghost">{{ ui.icon('download') }} XML 5.0</a>{% endif %}
+      <form method="POST" action="/tarif595/belege/{{ active.id }}/storno"
+            onsubmit="return confirm('Beleg Nr. {{ active.invoice_no }} stornieren? Das lässt sich nicht rückgängig machen; die Nummer bleibt vergeben. Für eine Korrektur danach einen neuen Beleg erstellen.')">
+        <button type="submit" class="btn btn-outline-danger">{{ ui.icon('x-circle') }} Stornieren</button>
+      </form>
+    {% else %}
+      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/check">
+        <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('search') }} Prüfen</button>
+      </form>
+      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/create">
+        <button type="submit" class="btn btn-outline-secondary" {% if not t595.ids_ok or t595.problems %}disabled{% endif %}>{{ ui.icon('receipt') }} Beleg erstellen</button>
+      </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% set history = t595.belege | rejectattr('status', 'equalto', 'confirmed') | list %}
+  {% if history %}
+  <details class="mt-3">
+    <summary class="small text-muted">Frühere Belege und Fehler ({{ history | length }})</summary>
+    <ul class="bl-feed mt-2">
+      {% for b in history %}
+      <li>
+        <span class="bl-status {{ 'is-danger' if b.status == 'error' else 'is-muted' }}">{{ 'Fehler' if b.status == 'error' else 'Storniert' }}</span>
+        <span class="flex-grow-1 small min-w-0">
+          {% if b.status == 'error' %}{{ b.xml_error }}{% else %}Beleg Nr. {{ b.invoice_no }} · {{ b.tariff_code }} × {{ b.quantity }} · storniert {{ b.cancelled_at.strftime('%d.%m.%Y') if b.cancelled_at else '' }}{% endif %}
+        </span>
+        <span class="small text-muted tabular">{{ b.created_at.strftime('%d.%m.%Y %H:%M') if b.created_at else '' }}</span>
+        {% if b.status == 'error' %}
+        <form method="POST" action="/tarif595/belege/{{ b.id }}/storno"><button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('check', 'bl-icon-sm') }} Erledigt</button></form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}

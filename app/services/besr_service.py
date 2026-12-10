@@ -162,6 +162,7 @@ def match_payments(payments: List[Dict], db) -> Tuple[List[Dict], List[Dict]]:
                 date=value_date,
                 reference_nr=ref or None,
                 notes="BESR Import",
+                payment_method="qr",
             )
             db.add(pay)
             invoice.paid_amount = (invoice.paid_amount or 0) + amount

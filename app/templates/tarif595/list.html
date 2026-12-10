@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Tarif 595 – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Tarif 595</li>{% endblock %}
+
+{% block content %}
+{% call ui.page_head('Tarif-595-Belege', eyebrow='Finanzen', eyebrow_icon='receipt',
+                     subtitle='Rückforderungsbelege für die Krankenkasse (Rückforderungsbeleg, Barcodeblatt, XML 5.0)') %}
+  <a href="/contracts/" class="btn btn-outline-secondary">{{ ui.icon('contract') }} Abos</a>
+{% endcall %}
+
+{% if result %}
+{% set tone = {'success': 'success', 'warning': 'warning', 'error': 'danger', 'info': 'info'}.get(result.kind, 'info') %}
+<div class="alert alert-{{ tone }} d-flex gap-2" role="status">{{ ui.icon('info') }}<div>{{ result.message }}</div></div>
+{% endif %}
+
+{% if missing_ids_message or company_hints %}
+<div class="alert alert-info d-flex gap-2" role="note">
+  {{ ui.icon('info') }}
+  <div>{% if missing_ids_message %}<div>{{ missing_ids_message }}</div>{% endif %}{% for h in company_hints %}<div>{{ h }}</div>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="bl-bento bl-stagger mb-4">
+  <div class="bl-tile span-3">{{ ui.stat(counts.confirmed, 'Erstellt', 'check-circle', 'success') }}</div>
+  <div class="bl-tile span-3">{{ ui.stat(counts.cancelled, 'Storniert', 'x-circle', '') }}</div>
+  <div class="bl-tile span-3">{{ ui.stat(counts.error, 'Fehler', 'alert', 'danger' if counts.error else '') }}</div>
+  <div class="bl-tile span-3">{{ ui.stat(total_amount | chf(false), 'Betrag erstellter Belege (Auswahl)', 'wallet', 'info', 'CHF') }}</div>
+</div>
+
+<form method="GET" action="/tarif595/" class="bl-toolbar">
+  <div class="bl-search">
+    {{ ui.icon('search') }}
+    <input type="search" name="search" class="form-control" value="{{ search }}" placeholder="Name, Kundennummer, Beleg-Nr. oder Referenz …" aria-label="Belege suchen">
+  </div>
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div class="d-flex flex-wrap gap-2" role="group" aria-label="Nach Status filtern">
+    <a class="bl-chip {{ 'active' if not status }}" href="/tarif595/{{ ('?search=' ~ search | urlencode) if search }}">Alle</a>
+    {% for key, label in status_labels.items() %}
+    <a class="bl-chip {{ 'active' if status == key }}" href="/tarif595/?status={{ key }}{{ ('&search=' ~ search | urlencode) if search }}">{{ label }} <span class="tabular">{{ counts[key] }}</span></a>
+    {% endfor %}
+  </div>
+</form>
+
+<section class="bl-tile is-flush">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Beleg-Nr.</th>
+          <th>Mitglied</th>
+          <th>Tarifziffer</th>
+          <th>Abo-Zeitraum</th>
+          <th class="text-end">Betrag</th>
+          <th>Status</th>
+          <th>Erstellt</th>
+          <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in belege %}
+        <tr {% if b.contract_id %}data-href="/contracts/{{ b.contract_id }}"{% endif %}>
+          <td class="tabular">{{ b.invoice_no or '–' }}<span class="d-block small text-muted">{{ b.external_ref or '' }}</span></td>
+          <td>{% if b.member %}<a class="bl-person" href="/members/{{ b.member_id }}">{{ ui.avatar(b.member, 'sm') }}<span class="bl-person-name">{{ b.member.full_name }}</span></a>{% else %}–{% endif %}</td>
+          <td class="tabular">{{ b.tariff_code or '–' }} × {{ b.quantity or '–' }}</td>
+          <td class="tabular small">{{ b.valid_from.strftime('%d.%m.%Y') if b.valid_from else '–' }} – {{ b.valid_to.strftime('%d.%m.%Y') if b.valid_to else '–' }}</td>
+          <td class="text-end tabular">{{ b.amount | chf if b.amount else '–' }}</td>
+          <td>
+            <span class="bl-status {{ {'confirmed': 'is-success', 'cancelled': 'is-muted', 'error': 'is-danger'}.get(b.status, 'is-muted') }}">{{ status_labels.get(b.status, b.status) }}</span>
+            {% if b.status == 'confirmed' and not b.xml_ok %}<span class="badge bg-warning" title="{{ b.xml_error or '' }}">XML unvollständig</span>{% endif %}
+            {% if b.status == 'error' and b.xml_error %}<span class="d-block small text-muted">{{ b.xml_error }}</span>{% endif %}
+          </td>
+          <td class="tabular small">{{ b.created_at.strftime('%d.%m.%Y %H:%M') if b.created_at else '' }}</td>
+          <td class="text-end text-nowrap">
+            {% if b.status == 'confirmed' %}
+            <a href="/tarif595/belege/{{ b.id }}/{{ 'dokumente' if b.xml_ok else 'beleg' }}" target="_blank" rel="noopener" class="bl-icon-btn" aria-label="{{ 'Kundendokumente' if b.xml_ok else 'Rückforderungsbeleg' }} Nr. {{ b.invoice_no }}" title="{{ 'Kundendokumente (PDF)' if b.xml_ok else 'Rückforderungsbeleg (PDF)' }}">{{ ui.icon('download') }}</a>
+            {% endif %}
+            {% if b.contract_id %}<a href="/contracts/{{ b.contract_id }}#tarif595" class="bl-icon-btn" aria-label="Vertrag #{{ b.contract_id }} öffnen">{{ ui.icon('chevron-right') }}</a>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8">{{ ui.empty('Keine Belege', 'Belege entstehen auf der Vertragsseite unter «Krankenkasse · Tarif 595».' if not search and not status else 'Keine Belege passen zu Suche und Filter.', 'receipt') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% if auto %}<p class="small text-muted mt-3">Automatik ist eingeschaltet: Nach einem Abo-Verkauf mit vollständigen Daten wird der Beleg automatisch erstellt.</p>{% endif %}
+{% endblock %}

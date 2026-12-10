@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Journal – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Journal</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Journal', eyebrow='Buchhaltung', subtitle=total ~ ' Buchungszeilen · ' ~ von.strftime('%d.%m.%Y') ~ ' – ' ~ bis.strftime('%d.%m.%Y'), eyebrow_icon='list') %}
+  <a href="/buchhaltung/journal.csv?von={{ von }}&bis={{ bis }}" class="btn btn-outline-secondary">{{ ui.icon('download') }} CSV</a>
+  <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#neu" aria-expanded="false" aria-controls="neu">{{ ui.icon('plus') }} Neue Buchung</button>
+{% endcall %}
+{% set aktiv = 'journal' %}{% include "buchhaltung/_nav.html" %}
+
+<section class="bl-tile mb-3 collapse" id="neu" aria-labelledby="neu-title">
+  <div class="bl-tile-head"><h2 class="bl-tile-title" id="neu-title">Manuelle Buchung</h2><span class="bl-tile-icon">{{ ui.icon('edit') }}</span></div>
+  <form method="post" action="/buchhaltung/journal/neu" class="row g-3">
+    <div class="col-md-2"><label class="form-label" for="b-datum">Datum</label>
+      <input type="date" class="form-control" id="b-datum" name="datum" value="{{ heute }}" required></div>
+    <div class="col-md-2"><label class="form-label" for="b-beleg">Beleg-Nr.</label>
+      <input type="text" class="form-control" id="b-beleg" name="beleg_nr" maxlength="50"></div>
+    <div class="col-md-8"><label class="form-label" for="b-text">Buchungstext</label>
+      <input type="text" class="form-control" id="b-text" name="text" maxlength="300" required></div>
+    <div class="col-md-4"><label class="form-label" for="b-soll">Soll</label>
+      <select class="form-select" id="b-soll" name="soll" required>
+        <option value="">Konto wählen …</option>
+        {% for nr, k in konten.items() if k.aktiv %}<option value="{{ nr }}">{{ nr }} {{ k.bezeichnung }}</option>{% endfor %}
+      </select></div>
+    <div class="col-md-4"><label class="form-label" for="b-haben">Haben</label>
+      <select class="form-select" id="b-haben" name="haben" required>
+        <option value="">Konto wählen …</option>
+        {% for nr, k in konten.items() if k.aktiv %}<option value="{{ nr }}">{{ nr }} {{ k.bezeichnung }}</option>{% endfor %}
+      </select></div>
+    <div class="col-md-4"><label class="form-label" for="b-betrag">Betrag CHF</label>
+      <input type="text" inputmode="decimal" class="form-control" id="b-betrag" name="betrag" required placeholder="0.00"></div>
+    <div class="col-md-6"><label class="form-label" for="b-mwst">MWST-Code</label>
+      <select class="form-select" id="b-mwst" name="mwst_code">
+        {% for c, l, s in mwst_codes %}<option value="{{ c }}">{{ l }}</option>{% endfor %}
+      </select>
+      <div class="form-text">Aufwand/Investition im Soll → Vorsteuer 1170 (Material, Waren, DL) bzw. 1171 (übriger Aufwand, Investitionen). Ertrag im Haben → geschuldete MWST.</div></div>
+    <div class="col-md-3"><label class="form-label" for="b-art">Betrag ist</label>
+      <select class="form-select" id="b-art" name="mwst_art"><option value="inkl">inkl. MWST (brutto)</option><option value="exkl">exkl. MWST (netto)</option></select></div>
+    <div class="col-md-3 d-flex align-items-end justify-content-end gap-2">
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#neu">Abbrechen</button>
+      <button type="submit" class="btn btn-primary">{{ ui.icon('check') }} Buchen</button></div>
+    {% if sperre_bis %}<p class="small text-muted mb-0">Perioden bis {{ sperre_bis.strftime('%d.%m.%Y') }} sind gesperrt.</p>{% endif %}
+  </form>
+</section>
+
+<form method="get" class="bl-toolbar d-print-none" aria-label="Filter">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-von">Von</label><input type="date" id="f-von" name="von" value="{{ von }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-bis">Bis</label><input type="date" id="f-bis" name="bis" value="{{ bis }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-konto">Konto</label>
+    <select id="f-konto" name="konto" class="form-select"><option value="">alle</option>
+      {% for nr, k in konten.items() %}<option value="{{ nr }}" {{ 'selected' if nr == konto }}>{{ nr }} {{ k.bezeichnung[:30] }}</option>{% endfor %}</select></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-art">Herkunft</label>
+    <select id="f-art" name="art" class="form-select">
+      {% for v, l in [('', 'alle'), ('rechnung', 'Rechnungen'), ('zahlung', 'Zahlungen'), ('abgrenzung', 'Abo-Auflösung'), ('kasse', 'frühere Kasse'), ('manuell', 'manuell')] %}
+      <option value="{{ v }}" {{ 'selected' if v == art }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="bl-search">{{ ui.icon('search') }}<input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Text oder Beleg" aria-label="Suche"></div>
+  <div class="form-check"><input class="form-check-input" type="checkbox" id="f-st" name="storniert" value="1" {{ 'checked' if storniert }}><label class="form-check-label" for="f-st">inkl. stornierte</label></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('filter') }} Anzeigen</button>
+</form>
+
+<div class="bl-tile p-0">
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Datum</th><th>Beleg</th><th>Text</th><th>Soll</th><th>Haben</th><th class="text-end">Betrag</th><th>MWST</th><th>Herkunft</th><th></th></tr></thead>
+    <tbody>
+    {% for b in rows %}
+    <tr class="{{ 'text-muted text-decoration-line-through' if b.storniert }}">
+      <td class="tabular text-nowrap">{{ b.datum.strftime('%d.%m.%Y') }}</td>
+      <td class="tabular small">{{ b.beleg_nr or '' }}</td>
+      <td class="small">{{ b.text }}{% if b.notiz %}<div class="text-muted">{{ b.notiz }}</div>{% endif %}{% if b.storniert %}<div class="text-muted">Storniert {{ b.storniert_am.strftime('%d.%m.%Y') if b.storniert_am }}: {{ b.storno_grund or '' }}</div>{% endif %}</td>
+      <td class="tabular"><a href="/buchhaltung/konten/{{ b.soll }}" title="{{ konten[b.soll].bezeichnung if konten.get(b.soll) }}">{{ b.soll }}</a></td>
+      <td class="tabular"><a href="/buchhaltung/konten/{{ b.haben }}" title="{{ konten[b.haben].bezeichnung if konten.get(b.haben) }}">{{ b.haben }}</a></td>
+      <td class="text-end tabular text-nowrap">{{ b.betrag | chf }}</td>
+      <td class="small text-nowrap">{% if b.mwst_code %}{{ b.mwst_code }}{% if b.mwst_satz %} {{ '%g' % b.mwst_satz }}%{% endif %}{% if b.mwst_rolle == 'steuer' %} · Steuer{% endif %}{% endif %}</td>
+      <td class="small">{% if b.manuell %}<span class="badge bg-info">manuell</span>{% else %}<span class="badge bg-secondary">{{ b.herkunft_art }}</span>{% endif %}{% if b.ist_gegenbuchung %} <span class="badge bg-warning">Gegenbuchung</span>{% endif %}</td>
+      <td class="text-end">{% if b.manuell and not b.storniert %}
+        <form method="post" action="/buchhaltung/buchung/{{ b.id }}/storno" onsubmit="return confirm('Buchung stornieren?');">
+          <input type="hidden" name="back" value="/buchhaltung/journal?von={{ von }}&bis={{ bis }}">
+          <button type="submit" class="bl-icon-btn" aria-label="Buchung stornieren">{{ ui.icon('x-circle') }}</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="5" class="fw-semibold">Summe (gültige Zeilen{{ ', erste 500' if total > 500 }})</td><td class="text-end fw-bold tabular">{{ summe | chf }}</td><td colspan="3"></td></tr></tfoot>
+  </table></div>
+  {% else %}{{ ui.empty('Keine Buchungen', 'Für diesen Filter gibt es keine Buchungen.', 'list') }}{% endif %}
+</div>
+{% endblock %}

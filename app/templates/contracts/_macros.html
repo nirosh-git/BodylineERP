@@ -1,0 +1,28 @@
+{# Vertrags-Bausteine. Import: {% import "contracts/_macros.html" as cm %} #}
+
+{# Statusschlüssel eines Mitgliedervertrags: ended | paused | active | planned | expired #}
+{% macro status_key(c, today) -%}
+{%- if not c.is_active -%}ended
+{%- elif c.is_currently_paused -%}paused
+{%- elif c.is_valid -%}active
+{%- elif c.start_date and today and c.start_date > today -%}planned
+{%- else -%}expired
+{%- endif -%}
+{%- endmacro %}
+
+{% macro status_label(key) -%}
+{{ {'active': 'Aktiv', 'paused': 'Pausiert', 'planned': 'Geplant', 'expired': 'Abgelaufen', 'ended': 'Beendet'}.get(key, key) }}
+{%- endmacro %}
+
+{% macro status(c, today) -%}
+{%- set k = status_key(c, today) | trim -%}
+{%- set tone = {'active': 'is-success', 'paused': 'is-warning', 'planned': 'is-info', 'expired': 'is-danger', 'ended': 'is-muted'}.get(k, 'is-muted') -%}
+<span class="bl-status {{ tone }}">{{ status_label(k) }}</span>
+{%- endmacro %}
+
+{# Zahlungsart → (Text, Icon) #}
+{% macro payment_method(method, count=1) -%}
+{%- set map = {'bar': ('Barzahlung', 'cash'), 'karte': ('Kartenzahlung', 'card'), 'rechnung': ('Rechnung', 'receipt'), 'ratenzahlung': ('Ratenzahlung', 'calendar')} -%}
+{%- set p = map.get(method, (method or '–', 'wallet')) -%}
+<span class="d-inline-flex align-items-center gap-2"><svg class="bl-icon" aria-hidden="true"><use href="#i-{{ p[1] }}"/></svg>{{ p[0] }}{% if method == 'ratenzahlung' and count and count > 1 %} · {{ count }} Raten{% endif %}</span>
+{%- endmacro %}

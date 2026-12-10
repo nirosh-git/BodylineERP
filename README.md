@@ -6,6 +6,12 @@ SQLite; vorbereitet für den späteren Betrieb in der Cloud.
 
 Anforderungen: `docs/anforderungen/` (Pflichtenheft ERP_NK).
 
+Umfang: reines Fitnesscenter-System – Mitglieder, Check-in, Abo-Verwaltung und
+Abo-Verkauf. Bezahlt wird ein Abo per Rechnung (QR-Rechnung, auch in Raten),
+Karte, Twint oder bar; Sofortzahlungen erzeugen eine bezahlte Rechnung als
+Quittung. Tagesabschluss und MwSt-Abrechnung (`/finanzen/`) rechnen mit den
+Zahlungseingängen. Eine Kasse für Produkte (POS) gibt es nicht mehr.
+
 ## Lokal starten
 
 ```powershell
@@ -30,7 +36,9 @@ Projektordner (Vorlage: `.env.example`). Wichtig vor dem Produktivbetrieb:
 ## Daten
 
 - `data/` – fünf SQLite-Datenbanken (Stammdaten, Verträge, Finanzen,
-  Check-in, Artikel); nicht im Git
+  Check-in, Artikel); nicht im Git. Artikel und alte Kassenverkäufe bleiben
+  nur als Altdaten erhalten (alte Verkäufe fliessen lesend in Tagesabschluss
+  und MwSt ein).
 - `uploads/` – Fotos und Dokumente; nicht im Git
 - Backup: in der App unter System → Backup (ZIP aller Datenbanken)
 

@@ -34,3 +34,34 @@ templates.env.globals["mwst_satz_reduziert"] = MWST_REDUZIERT
 
 def get_templates() -> BodylineTemplates:
     return templates
+
+
+# ─── Schweizer Formatierung ──────────────────────────────────────────────
+_WOCHENTAGE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+_MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
+           "August", "September", "Oktober", "November", "Dezember"]
+
+
+def _datum_lang(d):
+    """Donnerstag, 10. Dezember 2026"""
+    if not d:
+        return ""
+    return f"{_WOCHENTAGE[d.weekday()]}, {d.day}. {_MONATE[d.month - 1]} {d.year}"
+
+
+def _monat(d):
+    return f"{_MONATE[d.month - 1]} {d.year}" if d else ""
+
+
+def _chf(value, prefix=True):
+    """1234.5 -> CHF 1'234.50"""
+    try:
+        s = f"{float(value or 0):,.2f}".replace(",", "'")
+    except (TypeError, ValueError):
+        s = "0.00"
+    return f"CHF {s}" if prefix else s
+
+
+templates.env.filters["datum_lang"] = _datum_lang
+templates.env.filters["monat"] = _monat
+templates.env.filters["chf"] = _chf

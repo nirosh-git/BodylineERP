@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Bodyline">
+  <defs>
+    <linearGradient id="bl-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A47"/>
+      <stop offset="1" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#bl-g)"/>
+  <path d="M7 21.5h6.2l3.1-8.5 5.4 17 3.6-11.5 1.7 3H33" fill="none" stroke="#0B0D10" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

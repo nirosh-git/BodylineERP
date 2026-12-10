@@ -1,101 +1,179 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{% if ctype %}Vertragsart bearbeiten{% else %}Neue Vertragsart{% endif %} – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/contracts/types" class="text-decoration-none">Vertragsarten</a></li>
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
+<li class="breadcrumb-item"><a href="/contracts/types">Vertragsarten</a></li>
 <li class="breadcrumb-item active">{% if ctype %}Bearbeiten{% else %}Neu{% endif %}</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">{% if ctype %}Vertragsart bearbeiten{% else %}Neue Vertragsart{% endif %}</h2>
-    <a href="/contracts/types" class="btn btn-outline-secondary">Abbrechen</a>
+{% call ui.page_head('Vertragsart bearbeiten' if ctype else 'Vertragsart erfassen', eyebrow='Vertragsarten', eyebrow_icon='layers',
+                     subtitle=(ctype.name if ctype else 'Abo, Punktekarte oder Einzelleistung definieren')) %}
+  <a href="/contracts/types" class="btn btn-outline-secondary">{{ ui.icon('x') }} Abbrechen</a>
+{% endcall %}
+
+{% if errors %}
+<div class="alert alert-danger d-flex gap-2" role="alert">
+  {{ ui.icon('alert') }}
+  <div>{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>
 </div>
+{% endif %}
 
-<div class="card border-0 shadow-sm" style="max-width:600px;">
-    <div class="card-body">
-        <form method="POST" action="{% if ctype %}/contracts/types/{{ ctype.id }}/edit{% else %}/contracts/types/new{% endif %}">
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Name <span class="text-danger">*</span></label>
-                <input type="text" name="name" class="form-control" required
-                       value="{{ ctype.name if ctype else '' }}"
-                       placeholder="z.B. Jahresabo Standard, 6-Monats-Abo, Tagespass">
-            </div>
+<form method="POST" action="{% if ctype %}/contracts/types/{{ ctype.id }}/edit{% else %}/contracts/types/new{% endif %}">
+  <div class="bl-bento">
 
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Beschreibung</label>
-                <textarea name="description" class="form-control" rows="2">{{ ctype.description or '' if ctype else '' }}</textarea>
-            </div>
+    <section class="bl-tile span-7" aria-labelledby="sec-base">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-base">Grunddaten</h2>
+        <span class="bl-tile-icon">{{ ui.icon('contract') }}</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-12">
+          <label class="form-label" for="ct-name">Name <span class="text-danger">*</span></label>
+          <input type="text" name="name" id="ct-name" class="form-control" required
+                 value="{{ ctype.name if ctype else '' }}"
+                 placeholder="z.B. Jahresabo Standard, 6-Monats-Abo, Tagespass">
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="ct-desc">Beschreibung</label>
+          <textarea name="description" id="ct-desc" class="form-control" rows="2">{{ ctype.description or '' if ctype else '' }}</textarea>
+        </div>
+      </div>
+    </section>
 
-            <div class="row g-3 mb-3">
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold">Preis CHF <span class="text-danger">*</span></label>
-                    <input type="number" name="price" class="form-control" step="0.05" min="0" required
-                           value="{{ ctype.price if ctype else '0.00' }}">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold">Laufzeit (Monate)</label>
-                    <input type="number" name="duration_months" class="form-control" min="0"
-                           value="{{ ctype.duration_months if ctype else '12' }}">
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label fw-semibold">MwSt %</label>
-                    <input type="number" name="vat_rate" class="form-control" step="0.1" min="0"
-                           value="{{ ctype.vat_rate if ctype else mwst_satz_normal }}">
-                </div>
-            </div>
+    <section class="bl-tile span-5" aria-labelledby="sec-kind">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-kind">Art</h2>
+        <span class="bl-tile-icon is-violet">{{ ui.icon('layers') }}</span>
+      </div>
+      <div class="mb-3">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="is_abo" id="is_abo"
+                 {% if not ctype or ctype.is_abo %}checked{% endif %}>
+          <label class="form-check-label fw-semibold" for="is_abo">Abonnement (wiederkehrend)</label>
+        </div>
+        <div class="form-text">Aktiviert = Abo/Mitgliedschaft. Deaktiviert = Einzelleistung.</div>
+      </div>
+      <div>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" name="is_punktekarte" id="is_punktekarte"
+                 {% if ctype and ctype.is_punktekarte %}checked{% endif %}
+                 onchange="togglePunkte(this.checked)">
+          <label class="form-check-label fw-semibold" for="is_punktekarte">Punktekarte</label>
+        </div>
+        <div class="form-text">Feste Anzahl Eintritte statt zeitbasiertem Zugang.</div>
+        <div id="punkte-total-field" class="mt-3" {% if not ctype or not ctype.is_punktekarte %}style="display:none;"{% endif %}>
+          <label class="form-label" for="ct-punkte">Anzahl Punkte (Eintritte)</label>
+          <input type="number" name="punkte_total" id="ct-punkte" class="form-control w-auto" min="1" max="999"
+                 value="{{ ctype.punkte_total if ctype else '10' }}">
+        </div>
+      </div>
+    </section>
 
-            <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Zutritt ab (Uhrzeit)</label>
-                    <input type="time" name="time_from" class="form-control"
-                           value="{{ ctype.time_from if ctype else '00:00' }}">
-                    <div class="form-text">00:00 = ganztags</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Zutritt bis (Uhrzeit)</label>
-                    <input type="time" name="time_to" class="form-control"
-                           value="{{ ctype.time_to if ctype else '23:59' }}">
-                    <div class="form-text">23:59 = ganztags</div>
-                </div>
-            </div>
+    <section class="bl-tile span-7" aria-labelledby="sec-price">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-price">Preis &amp; Laufzeit</h2>
+        <span class="bl-tile-icon is-success">{{ ui.icon('wallet') }}</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label" for="ct-price">Preis CHF <span class="text-danger">*</span></label>
+          <input type="number" name="price" id="ct-price" class="form-control" step="0.05" min="0" required
+                 value="{{ ctype.price if ctype else '0.00' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="ct-duration">Laufzeit (Monate)</label>
+          <input type="number" name="duration_months" id="ct-duration" class="form-control" min="0"
+                 value="{{ ctype.duration_months if ctype else '12' }}">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="ct-vat">MwSt %</label>
+          <input type="number" name="vat_rate" id="ct-vat" class="form-control" step="0.1" min="0" list="vat-rates"
+                 value="{{ ctype.vat_rate if ctype else mwst_satz_normal }}">
+          <datalist id="vat-rates">
+            <option value="{{ mwst_satz_normal }}">Normalsatz</option>
+            <option value="{{ mwst_satz_reduziert }}">Reduzierter Satz</option>
+            <option value="0">Ohne MwSt</option>
+          </datalist>
+        </div>
+      </div>
+    </section>
 
-            <div class="mb-3">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" name="is_abo" id="is_abo"
-                           {% if not ctype or ctype.is_abo %}checked{% endif %}>
-                    <label class="form-check-label fw-semibold" for="is_abo">
-                        Abonnement (wiederkehrend)
-                    </label>
-                </div>
-                <div class="form-text">Aktiviert = Abo/Mitgliedschaft. Deaktiviert = Einzelleistung.</div>
-            </div>
+    <section class="bl-tile span-5" aria-labelledby="sec-access">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-access">Zutritt</h2>
+        <span class="bl-tile-icon is-info">{{ ui.icon('clock') }}</span>
+      </div>
+      <div class="row g-3">
+        <div class="col-6">
+          <label class="form-label" for="ct-from">Ab (Uhrzeit)</label>
+          <input type="time" name="time_from" id="ct-from" class="form-control"
+                 value="{{ ctype.time_from if ctype else '00:00' }}">
+          <div class="form-text">00:00 = ganztags</div>
+        </div>
+        <div class="col-6">
+          <label class="form-label" for="ct-to">Bis (Uhrzeit)</label>
+          <input type="time" name="time_to" id="ct-to" class="form-control"
+                 value="{{ ctype.time_to if ctype else '23:59' }}">
+          <div class="form-text">23:59 = ganztags</div>
+        </div>
+      </div>
+    </section>
 
-            <div class="mb-4">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" name="is_punktekarte" id="is_punktekarte"
-                           {% if ctype and ctype.is_punktekarte %}checked{% endif %}
-                           onchange="togglePunkte(this.checked)">
-                    <label class="form-check-label fw-semibold" for="is_punktekarte">
-                        Punktekarte
-                    </label>
-                </div>
-                <div class="form-text">Mitglieder erhalten eine feste Anzahl Eintritte statt zeitbasiertem Zugang.</div>
-                <div id="punkte-total-field" class="mt-2" {% if not ctype or not ctype.is_punktekarte %}style="display:none;"{% endif %}>
-                    <label class="form-label fw-semibold">Anzahl Punkte (Eintritte)</label>
-                    <input type="number" name="punkte_total" class="form-control" min="1" max="999"
-                           value="{{ ctype.punkte_total if ctype else '10' }}" style="max-width:150px;">
-                </div>
+    <section class="bl-tile span-12" aria-labelledby="sec-t595">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-t595">Krankenkasse · Tarif 595</h2>
+        <span class="bl-tile-icon is-warning">{{ ui.icon('receipt') }}</span>
+      </div>
+      <p class="small text-muted">Mitglieder können einen Teil des Abos bei der Zusatzversicherung zurückfordern. Ab dem 1.1.2027 verlangen die Kassen dafür einen Beleg nach Tarif 595, den Bodyline beim Abo erstellt. Die Tarifziffer ergibt sich aus Art, Laufzeit und Abo-Beginn.</p>
+      <div class="row g-3">
+        <div class="col-md-3">
+          <label class="form-label" for="ct-nr">Vertragsart-Nr. (Preisliste)</label>
+          <input type="text" name="vertragsart_nr" id="ct-nr" class="form-control tabular" maxlength="10" list="bodyline-nrs"
+                 value="{{ ctype.vertragsart_nr or '' if ctype else '' }}" placeholder="z.B. 1001">
+          <datalist id="bodyline-nrs">
+            {% for nr, c in t595.catalog_json.items() %}<option value="{{ nr }}">{{ c.label }} ({{ c.months }} Mte)</option>{% endfor %}
+          </datalist>
+          <div class="form-text">Nummer der Bodyline-Preisliste – nicht die Tarifziffer.</div>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="ct-art">Art für Tarif 595</label>
+          <select name="tarif595_art" id="ct-art" class="form-select">
+            <option value="" {% if not ctype or not ctype.tarif595_art %}selected{% endif %}>Nicht über Tarif 595 abrechenbar</option>
+            {% for key, label in t595.arten.items() %}
+            <option value="{{ key }}" {% if ctype and ctype.tarif595_art == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Fitness = Training auf der Fläche; Kombi = Fläche und Kurse; Gruppenkurse = nur Kurse. Firmenanteile und ärztlich verordnete Therapie (MTT) sind nicht abrechenbar.</div>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="ct-lekt">Lektionen</label>
+          <input type="number" name="lektionen" id="ct-lekt" class="form-control" min="1" max="1000"
+                 value="{{ ctype.lektionen if ctype and ctype.lektionen else '' }}" placeholder="–">
+          <div class="form-text">Nur Lektions-Abos (10er-Abo = 10).</div>
+        </div>
+        <div class="col-12">
+          <div class="bl-note" id="t595-hint" aria-live="polite">
+            <div class="fw-semibold mb-1">Ergebnis auf dem Beleg</div>
+            <div class="row g-2 small">
+              <div class="col-md-6"><span class="text-muted">Abo-Beginn 2026:</span> <span id="t595-2026" class="tabular">–</span></div>
+              <div class="col-md-6"><span class="text-muted">Abo-Beginn ab 1.1.2027:</span> <span id="t595-2027" class="tabular">–</span></div>
             </div>
+            <div class="small text-muted mt-2" id="t595-note">{{ t595.note }}</div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-            <div class="d-flex gap-2 justify-content-end">
-                <a href="/contracts/types" class="btn btn-outline-secondary">Abbrechen</a>
-                <button type="submit" class="btn btn-primary px-5">
-                    {% if ctype %}Speichern{% else %}Anlegen{% endif %}
-                </button>
-            </div>
-        </form>
+    <div class="span-12 d-flex gap-2 justify-content-end">
+      <a href="/contracts/types" class="btn btn-outline-secondary">Abbrechen</a>
+      <button type="submit" class="btn btn-primary px-5">
+        {{ ui.icon('check') }} {% if ctype %}Speichern{% else %}Erfassen{% endif %}
+      </button>
     </div>
-</div>
+  </div>
+</form>
 {% endblock %}
 
 {% block scripts %}
@@ -103,5 +181,54 @@
 function togglePunkte(checked) {
     document.getElementById('punkte-total-field').style.display = checked ? '' : 'none';
 }
+</script>
+<script type="application/json" id="t595-data">{{ {"codes": t595.codes, "catalog": t595.catalog_json, "notes": t595.notes} | tojson }}</script>
+<script>
+/* Tarif 595: Tarifziffer x Menge für Abo-Beginn 2026 vs. 2027 (wie contract_tariff in app/services/tarif595.py) */
+(function () {
+  const data = JSON.parse(document.getElementById('t595-data').textContent);
+  const art = document.getElementById('ct-art');
+  const months = document.getElementById('ct-duration');
+  const lessons = document.getElementById('ct-lekt');
+  const nr = document.getElementById('ct-nr');
+  const out26 = document.getElementById('t595-2026');
+  const out27 = document.getElementById('t595-2027');
+  const note = document.getElementById('t595-note');
+
+  function tariff(kind, m, l, from2027) {
+    if (!kind) return null;
+    const yearly = m === 12;
+    if (kind === 'fitness') return from2027 && yearly ? ['1000', 1] : ['1001', m];
+    if (kind === 'kombi') return !from2027 ? ['1002', m] : (yearly ? ['1015', 1] : ['1016', m]);
+    if (kind === 'gruppenkurse') {
+      if (l) return [from2027 ? '1023' : '3010', l];
+      return !from2027 ? ['3009', m] : (yearly ? ['1021', 1] : ['1022', m]);
+    }
+    return null;
+  }
+  function fmt(t) {
+    if (!t) return 'nicht abrechenbar';
+    return t[0] + ' × ' + t[1] + ' – ' + (data.codes[t[0]] || '');
+  }
+  function update() {
+    const m = parseInt(months.value, 10) || 0;
+    const l = parseInt(lessons.value, 10) || 0;
+    out26.textContent = fmt(tariff(art.value, m, l, false));
+    out27.textContent = fmt(tariff(art.value, m, l, true));
+    const c = data.catalog[nr.value.trim()];
+    note.textContent = c ? (c.note || ('Preisliste: ' + c.label + ', ' + c.months + ' Monate')) : (data.notes[art.value] || '');
+  }
+  /* Nummer aus der Preisliste gewählt: Art und Lektionen vorschlagen */
+  nr.addEventListener('change', function () {
+    const c = data.catalog[nr.value.trim()];
+    if (!c) return update();
+    art.value = c.kind || '';
+    lessons.value = c.lessons || '';
+    update();
+  });
+  [art, months, lessons].forEach(el => el.addEventListener('input', update));
+  art.addEventListener('change', update);
+  update();
+})();
 </script>
 {% endblock %}

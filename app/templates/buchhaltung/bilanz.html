@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Bilanz und Erfolgsrechnung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Bilanz &amp; Erfolgsrechnung</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Bilanz & Erfolgsrechnung', eyebrow='Buchhaltung', subtitle='Bilanz per ' ~ stichtag.strftime('%d.%m.%Y') ~ ' · Erfolgsrechnung ' ~ von.strftime('%d.%m.%Y') ~ ' – ' ~ stichtag.strftime('%d.%m.%Y'), eyebrow_icon='chart') %}
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+{% set aktiv = 'bilanz' %}{% include "buchhaltung/_nav.html" %}
+<form method="get" class="bl-toolbar d-print-none" aria-label="Stichtag">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-von">ER ab</label><input type="date" id="f-von" name="von" value="{{ von }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-st">Stichtag</label><input type="date" id="f-st" name="stichtag" value="{{ stichtag }}" class="form-control"></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+{% if b.differenz %}<div class="alert alert-danger">{{ ui.icon('alert') }} Aktiven und Passiven weichen um {{ b.differenz | chf }} ab.</div>{% endif %}
+<div class="bl-bento bl-stagger">
+  {% for seite in b.seiten %}
+  <section class="bl-tile p-0 span-6" aria-label="{{ seite.label }}">
+    <div class="bl-tile-head px-4 pt-4 mb-2"><h2 class="bl-tile-title">{{ seite.label }}</h2><span class="fw-bold tabular">{{ seite.total | chf }}</span></div>
+    <div class="table-responsive"><table class="table align-middle mb-0">
+      <tbody>
+      {% for ab in seite.abschnitte %}
+        <tr class="table-secondary"><td class="small fw-semibold text-uppercase">{{ ab.label }}</td><td class="text-end tabular fw-semibold">{{ ab.total | chf }}</td></tr>
+        {% for pos in ab.positionen %}
+        <tr><td class="{{ 'fst-italic' if pos.ist_ergebnis }}">{{ pos.label }}</td><td class="text-end tabular">{{ pos.betrag | chf }}</td></tr>
+          {% for kz in pos.konten %}
+          <tr><td class="small ps-4"><a href="/buchhaltung/konten/{{ kz.konto.nummer }}">{{ kz.konto.nummer }}</a> {{ kz.konto.bezeichnung }}</td><td class="text-end tabular small text-muted">{{ kz.betrag | chf }}</td></tr>
+          {% endfor %}
+        {% endfor %}
+      {% endfor %}
+      </tbody></table></div>
+  </section>
+  {% endfor %}
+
+  <section class="bl-tile p-0 span-12" aria-labelledby="er-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2"><h2 class="bl-tile-title" id="er-title">Erfolgsrechnung (mehrstufig, OR 959b)</h2>
+      <span class="fw-bold tabular {{ 'text-success' if er.ergebnis >= 0 else 'text-danger' }}">{{ er.ergebnis | chf }}</span></div>
+    <div class="table-responsive"><table class="table align-middle mb-0"><tbody>
+      {% for z in er.zeilen %}
+      {% if z.art == 'pos' %}
+        <tr><td>{{ z.label }}</td><td class="text-end tabular">{{ z.betrag | chf }}</td></tr>
+        {% for kz in z.konten %}<tr><td class="small ps-4"><a href="/buchhaltung/konten/{{ kz.konto.nummer }}">{{ kz.konto.nummer }}</a> {{ kz.konto.bezeichnung }}</td><td class="text-end small tabular text-muted">{{ kz.betrag | chf }}</td></tr>{% endfor %}
+      {% else %}
+        <tr class="table-secondary"><td class="fw-semibold">{{ z.label }}</td><td class="text-end tabular fw-semibold">{{ z.betrag | chf }}</td></tr>
+      {% endif %}
+      {% endfor %}
+    </tbody></table></div>
+    <p class="small text-muted px-4 py-3 mb-0">Ertrag positiv, Aufwandpositionen als positive Beträge (abgezogen). Abo-Erträge erscheinen erst mit der Auflösung aus Konto 2030.</p>
+  </section>
+</div>
+{% endblock %}

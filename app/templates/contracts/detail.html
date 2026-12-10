@@ -1,70 +1,220 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "contracts/_macros.html" as cm %}
 {% block title %}Vertrag #{{ contract.id }} – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/contracts/" class="text-decoration-none">Verträge</a></li>
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
 <li class="breadcrumb-item active">Vertrag #{{ contract.id }}</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Vertrag #{{ contract.id }}</h2>
-    <div class="d-flex gap-2">
-        <a href="/contracts/{{ contract.id }}/edit" class="btn btn-primary">&#x270F; Bearbeiten</a>
-        {% if contract.is_active %}
-        <form method="POST" action="/contracts/{{ contract.id }}/terminate">
-            <button type="submit" class="btn btn-outline-danger"
-                    onclick="return confirm('Vertrag wirklich beenden?')">Beenden</button>
-        </form>
-        {% endif %}
-    </div>
-</div>
+{% set ct = contract.contract_type %}
+{% set m = contract.member %}
+{% set key = cm.status_key(contract, today) | trim %}
 
-<div class="card border-0 shadow-sm" style="max-width:600px;">
-    <div class="card-body">
-        <dl class="row">
-            <dt class="col-4 text-muted">Mitglied</dt>
-            <dd class="col-8">
-                <a href="/members/{{ contract.member_id }}" class="fw-semibold text-decoration-none">
-                    {{ contract.member.full_name if contract.member else '—' }}
-                </a>
-            </dd>
-            <dt class="col-4 text-muted">Vertragsart</dt>
-            <dd class="col-8 fw-semibold">{{ contract.contract_type.name if contract.contract_type else '—' }}</dd>
-            <dt class="col-4 text-muted">Preis</dt>
-            <dd class="col-8">CHF {{ "%.2f"|format(contract.contract_type.price) if contract.contract_type else '—' }}</dd>
-            <dt class="col-4 text-muted">Zeitfenster</dt>
-            <dd class="col-8">
-                {% if contract.contract_type %}
-                {{ contract.contract_type.time_from }} – {{ contract.contract_type.time_to }} Uhr
-                {% else %}—{% endif %}
-            </dd>
-            <dt class="col-4 text-muted">Startdatum</dt>
-            <dd class="col-8">{{ contract.start_date.strftime('%d.%m.%Y') }}</dd>
-            <dt class="col-4 text-muted">Enddatum</dt>
-            <dd class="col-8">{{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else '∞ (unbegrenzt)' }}</dd>
-            <dt class="col-4 text-muted">Status</dt>
-            <dd class="col-8">
-                {% if not contract.is_active %}
-                <span class="badge bg-secondary">Beendet</span>
-                {% elif contract.is_currently_paused %}
-                <span class="badge bg-warning text-dark">Pausiert</span>
-                {% elif contract.is_valid %}
-                <span class="badge bg-success">Aktiv</span>
-                {% else %}
-                <span class="badge bg-danger">Abgelaufen</span>
-                {% endif %}
-            </dd>
-            {% if contract.paused_from %}
-            <dt class="col-4 text-muted">Time-Stop</dt>
-            <dd class="col-8">
-                {{ contract.paused_from.strftime('%d.%m.%Y') }} – {{ contract.paused_to.strftime('%d.%m.%Y') if contract.paused_to else '?' }}
-            </dd>
-            {% endif %}
-            {% if contract.notes %}
-            <dt class="col-4 text-muted">Notizen</dt>
-            <dd class="col-8">{{ contract.notes }}</dd>
-            {% endif %}
-        </dl>
+{# Laufzeit-Fortschritt #}
+{% set pct = none %}
+{% if contract.end_date and contract.start_date and contract.end_date > contract.start_date %}
+  {% set span_days = (contract.end_date - contract.start_date).days %}
+  {% set done_days = (today - contract.start_date).days %}
+  {% set pct = [[(done_days / span_days * 100) | round(0) | int, 0] | max, 100] | min %}
+  {% set left_days = (contract.end_date - today).days %}
+{% endif %}
+
+{# Rechnungen, die zu diesem Vertrag erstellt wurden (Notiz «Vertrag #ID …») #}
+{% set ref = 'Vertrag #' ~ contract.id %}
+{% set related = [] %}
+{% if m %}{% for inv in m.invoices if inv.notes and (inv.notes == ref or inv.notes.startswith(ref ~ ' ')) %}{% set _ = related.append(inv) %}{% endfor %}{% endif %}
+
+<div class="bl-bento bl-stagger">
+
+  {# ── Hero ── #}
+  <section class="bl-tile is-hero span-12" aria-labelledby="contract-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-4">
+      <div class="min-w-0">
+        <div class="bl-eyebrow">{{ ui.icon('contract', 'bl-icon-sm') }}Vertrag #{{ contract.id }}</div>
+        <h1 class="bl-title" id="contract-title">{{ ct.name if ct else 'Vertrag' }}</h1>
+        <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+          {% if m %}
+          <a href="/members/{{ contract.member_id }}" class="bl-person">
+            {{ ui.avatar(m) }}
+            <span class="min-w-0">
+              <span class="bl-person-name d-block">{{ m.full_name }}</span>
+              <span class="bl-person-meta">{% if m.kundennummer %}Nr. {{ m.kundennummer }} · {% endif %}EDV-{{ contract.member_id }}</span>
+            </span>
+          </a>
+          {% else %}<span class="text-muted">Kein Mitglied</span>{% endif %}
+          {{ cm.status(contract, today) }}
+        </div>
+      </div>
+      <div class="text-end">
+        <div class="bl-stat-value">{{ ct.price | chf(false) if ct else '–' }}<span class="bl-stat-unit">CHF</span></div>
+        <div class="bl-stat-label">{{ (ct.duration_months ~ ' Monate') if ct else 'Preis' }}{% if ct and ct.is_abo %} · Abo{% endif %}</div>
+      </div>
     </div>
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <a href="/contracts/{{ contract.id }}/edit" class="btn btn-primary">{{ ui.icon('edit') }} Bearbeiten</a>
+      {% if contract.is_active %}
+      <form method="POST" action="/contracts/{{ contract.id }}/terminate">
+        <button type="submit" class="btn btn-outline-danger"
+                onclick="return confirm('Vertrag wirklich beenden?')">{{ ui.icon('x-circle') }} Beenden</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ── Laufzeit ── #}
+  <section class="bl-tile span-7" aria-labelledby="term-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="term-title">Laufzeit</h2>
+      <span class="bl-tile-icon">{{ ui.icon('calendar') }}</span>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between gap-3">
+      <div>
+        <div class="bl-stat-label mt-0">Start</div>
+        <div class="fs-5 fw-semibold tabular">{{ contract.start_date.strftime('%d.%m.%Y') }}</div>
+      </div>
+      <div class="text-muted align-self-center">{{ ui.icon('arrow-right') }}</div>
+      <div class="text-end">
+        <div class="bl-stat-label mt-0">Ende</div>
+        <div class="fs-5 fw-semibold tabular">{{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else 'unbefristet' }}</div>
+      </div>
+    </div>
+    {% if pct is not none %}
+    <div class="progress mt-4" role="progressbar" aria-label="Verstrichene Laufzeit" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">
+      <div class="progress-bar" style="width: {{ pct }}%"></div>
+    </div>
+    <div class="d-flex justify-content-between small text-muted mt-2">
+      <span>{{ pct }} % verstrichen</span>
+      <span>
+        {% if key == 'ended' %}beendet
+        {% elif left_days < 0 %}seit {{ -left_days }} Tag{{ '' if left_days == -1 else 'en' }} abgelaufen
+        {% elif left_days == 0 %}endet heute
+        {% else %}noch {{ left_days }} Tag{{ '' if left_days == 1 else 'e' }}{% endif %}
+      </span>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ── Verlauf ── #}
+  <section class="bl-tile span-5" aria-labelledby="history-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="history-title">Verlauf</h2>
+      <span class="bl-tile-icon is-violet">{{ ui.icon('activity') }}</span>
+    </div>
+    <ul class="bl-feed">
+      {% if contract.created_at %}
+      <li>
+        <span class="bl-tile-icon">{{ ui.icon('plus', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1">Erfasst</span>
+        <time class="tabular text-muted small" datetime="{{ contract.created_at.isoformat() }}">{{ contract.created_at.strftime('%d.%m.%Y %H:%M') }}</time>
+      </li>
+      {% endif %}
+      <li>
+        <span class="bl-tile-icon is-success">{{ ui.icon('check', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1">Vertragsbeginn</span>
+        <time class="tabular text-muted small" datetime="{{ contract.start_date.isoformat() }}">{{ contract.start_date.strftime('%d.%m.%Y') }}</time>
+      </li>
+      {% if contract.paused_from %}
+      <li>
+        <span class="bl-tile-icon is-warning">{{ ui.icon('pause', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1">Time-Stop{% if contract.is_currently_paused %} <span class="badge bg-warning">läuft</span>{% endif %}</span>
+        <span class="tabular text-muted small">{{ contract.paused_from.strftime('%d.%m.%Y') }} – {{ contract.paused_to.strftime('%d.%m.%Y') if contract.paused_to else '?' }}</span>
+      </li>
+      {% endif %}
+      {% if contract.end_date %}
+      <li>
+        <span class="bl-tile-icon {{ 'is-danger' if key in ['ended', 'expired'] else 'is-info' }}">{{ ui.icon('clock', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1">{{ 'Beendet' if key == 'ended' else 'Vertragsende' }}</span>
+        <time class="tabular text-muted small" datetime="{{ contract.end_date.isoformat() }}">{{ contract.end_date.strftime('%d.%m.%Y') }}</time>
+      </li>
+      {% endif %}
+    </ul>
+  </section>
+
+  {# ── Zugang ── #}
+  <section class="bl-tile span-4" aria-labelledby="access-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="access-title">Zugang</h2>
+      <span class="bl-tile-icon is-success">{{ ui.icon('door') }}</span>
+    </div>
+    {% if ct %}
+    <div class="fs-5 fw-semibold tabular">
+      {% if (ct.time_from or '00:00') == '00:00' and (ct.time_to or '23:59') == '23:59' %}Ganztags{% else %}{{ ct.time_from }} – {{ ct.time_to }} Uhr{% endif %}
+    </div>
+    <div class="small text-muted">Zeitfenster für den Zutritt</div>
+    {% if ct.is_punktekarte %}
+    <div class="mt-3 d-flex align-items-baseline gap-2">
+      <span class="bl-stat-value">{{ contract.punkte_verbleibend if contract.punkte_verbleibend is not none else ct.punkte_total }}</span>
+      <span class="text-muted">von {{ ct.punkte_total }} Punkten übrig</span>
+    </div>
+    {% endif %}
+    {% else %}<p class="text-muted mb-0">Keine Vertragsart hinterlegt.</p>{% endif %}
+  </section>
+
+  {# ── Zahlung ── #}
+  <section class="bl-tile span-4" aria-labelledby="pay-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="pay-title">Zahlung</h2>
+      <span class="bl-tile-icon is-info">{{ ui.icon('wallet') }}</span>
+    </div>
+    <div class="fs-5 fw-semibold">{{ cm.payment_method(contract.payment_method, contract.installment_count) }}</div>
+    {% if ct %}<div class="small text-muted mt-1">{{ ct.price | chf }} inkl. {{ '%g' | format(ct.vat_rate if ct.vat_rate is not none else mwst_satz_normal) }} % MwSt</div>{% endif %}
+  </section>
+
+  {# ── Notizen ── #}
+  <section class="bl-tile span-4" aria-labelledby="notes-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="notes-title">Notizen</h2>
+      <a href="/contracts/{{ contract.id }}/edit" class="bl-icon-btn" aria-label="Notizen bearbeiten">{{ ui.icon('edit') }}</a>
+    </div>
+    {% if contract.notes %}
+    <p class="mb-0" style="white-space: pre-line;">{{ contract.notes }}</p>
+    {% else %}
+    <p class="text-muted mb-0">Keine Notizen.</p>
+    {% endif %}
+  </section>
+
+  {# ── Rechnungen zum Vertrag ── #}
+  {% if related %}
+  <section class="bl-tile span-12 p-0" aria-labelledby="inv-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2">
+      <h2 class="bl-tile-title" id="inv-title">Rechnungen zum Vertrag</h2>
+      <span class="badge bg-secondary">{{ related | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Nr.</th>
+            <th>Fällig</th>
+            <th class="text-end">Total</th>
+            <th class="text-end">Offen</th>
+            <th>Status</th>
+            <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in related | sort(attribute='invoice_nr') %}
+          <tr>
+            <td><a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a></td>
+            <td class="tabular small">{{ inv.due_date.strftime('%d.%m.%Y') if inv.due_date else '–' }}</td>
+            <td class="text-end tabular">{{ inv.total | chf }}</td>
+            <td class="text-end tabular {{ 'text-danger fw-semibold' if inv.open_amount > 0 else 'text-muted' }}">{{ inv.open_amount | chf }}</td>
+            <td>{{ ui.invoice_status(inv.status) }}</td>
+            <td class="text-end">
+              <a href="/invoices/{{ inv.id }}/pdf" target="_blank" rel="noopener" class="bl-icon-btn" aria-label="PDF {{ inv.invoice_nr }}" title="PDF / QR-Rechnung">{{ ui.icon('download') }}</a>
+              <a href="/invoices/{{ inv.id }}" class="bl-icon-btn" aria-label="Rechnung {{ inv.invoice_nr }} öffnen">{{ ui.icon('chevron-right') }}</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% include "tarif595/_tile.html" %}
+
 </div>
 {% endblock %}

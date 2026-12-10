@@ -1,269 +1,331 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{{ member.full_name }} – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/members/" class="text-decoration-none">Adresskartei</a></li>
+<li class="breadcrumb-item"><a href="/members/">Mitglieder</a></li>
 <li class="breadcrumb-item active">{{ member.full_name }}</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">{{ member.full_name }}</h2>
-    <div class="d-flex gap-2">
-        <a href="/members/{{ member.id }}/edit" class="btn btn-primary">&#x270F; Bearbeiten</a>
-        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#auswertungModal">
-            &#x1F4CA; Auswertung
-        </button>
-        <a href="/members/{{ member.id }}/card-pdf" class="btn btn-outline-secondary" target="_blank">&#x1F4C4; Ausweis PDF</a>
-        <a href="/members/{{ member.id }}/barcode" class="btn btn-outline-secondary" target="_blank">&#x1F4F7; Barcode</a>
-        <form method="POST" action="/members/{{ member.id }}/deactivate" class="d-inline">
-            <button type="submit" class="btn btn-outline-{% if member.is_active %}warning{% else %}success{% endif %}"
-                    onclick="return confirm('Status wirklich ändern?')">
-                {% if member.is_active %}Deaktivieren{% else %}Aktivieren{% endif %}
-            </button>
-        </form>
-    </div>
-</div>
+{% set valid_contracts = contracts | selectattr('is_valid') | list %}
+{% set current_contract = valid_contracts[0] if valid_contracts else None %}
+{% set open_invoices = invoices | selectattr('open_amount', 'gt', 0) | list %}
+{% set is_birthday = member.geburtsdatum and member.geburtsdatum.month == today.month and member.geburtsdatum.day == today.day %}
 
-<div class="row g-4">
-    <!-- Left: Photo + Basic Info -->
-    <div class="col-md-4">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body text-center py-4">
-                {% if member.photo_path %}
-                <img src="/{{ member.photo_path }}" class="rounded-circle mb-3 border"
-                     style="width:120px;height:120px;object-fit:cover;" onerror="this.src='/static/img/no-photo.svg'">
-                {% else %}
-                <div class="bg-light rounded-circle d-inline-flex align-items-center justify-content-center mb-3 border"
-                     style="width:120px;height:120px;font-size:3rem;">&#x1F464;</div>
-                {% endif %}
-                <h4 class="fw-bold mb-1">{{ member.full_name }}</h4>
-                {% if member.firma %}<div class="text-muted">{{ member.firma }}</div>{% endif %}
-                <div class="mt-2">
-                    {% if member.is_active %}
-                    <span class="badge bg-success">Aktiv</span>
-                    {% else %}
-                    <span class="badge bg-secondary">Inaktiv</span>
-                    {% endif %}
-                    {% if member.is_kunde %}<span class="badge bg-primary">Kunde</span>{% endif %}
+<div class="bl-bento bl-stagger">
+
+    {# ── Profil-Hero ── #}
+    <section class="bl-tile is-hero span-8 row-2 d-flex flex-column" aria-labelledby="member-title">
+        <div class="d-flex flex-wrap align-items-center gap-4">
+            {{ ui.avatar(member, 'xl') }}
+            <div class="min-w-0 flex-grow-1">
+                <div class="bl-eyebrow">
+                    {{ ui.icon('barcode', 'bl-icon-sm') }}
+                    <span class="tabular">Kundennummer {{ member.kundennummer or '–' }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="tabular">EDV {{ member.id }}</span>
                 </div>
-            </div>
-            <div class="card-footer bg-white border-top-0">
-                <dl class="row mb-0 small">
-                    <dt class="col-5 text-muted">EDV-Nr</dt>
-                    <dd class="col-7 fw-semibold">{{ member.id }}</dd>
-                    <dt class="col-5 text-muted">Kundennummer</dt>
-                    <dd class="col-7 fw-semibold">{{ member.kundennummer or '—' }}</dd>
-                    <dt class="col-5 text-muted">Mitglied seit</dt>
-                    <dd class="col-7">{{ member.created_at.strftime('%d.%m.%Y') if member.created_at else '—' }}</dd>
-                    {% if member.geburtsdatum %}
-                    <dt class="col-5 text-muted">Geburtstag</dt>
-                    <dd class="col-7">
-                        {{ member.geburtsdatum.strftime('%d.%m.%Y') }}
-                        {% if member.geburtsdatum.month == today.month and member.geburtsdatum.day == today.day %}
-                        &#x1F382;
-                        {% endif %}
-                    </dd>
+                <h1 class="bl-title text-break" id="member-title">{{ member.full_name }}</h1>
+                {% if member.firma %}<p class="bl-subtitle">{{ member.firma }}</p>{% endif %}
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                    {% if member.is_active %}
+                    <span class="bl-chip"><span class="bl-status is-success">Aktiv</span></span>
+                    {% else %}
+                    <span class="bl-chip"><span class="bl-status is-muted">Inaktiv</span></span>
                     {% endif %}
-                </dl>
+                    {% if member.is_kunde %}<span class="bl-chip">{{ ui.icon('user', 'bl-icon-sm') }} Kunde</span>{% endif %}
+                    {% if is_birthday %}<span class="bl-chip active">{{ ui.icon('cake', 'bl-icon-sm') }} Hat heute Geburtstag</span>{% endif %}
+                </div>
             </div>
         </div>
 
-        <!-- Open Balance -->
-        {% if open_amount > 0 %}
-        <div class="card border-danger shadow-sm mt-3">
-            <div class="card-body text-center">
-                <div class="text-danger fw-bold fs-5">CHF {{ "%.2f"|format(open_amount) }}</div>
-                <div class="text-muted small">Offener Betrag</div>
-                <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-sm btn-outline-danger mt-2">
-                    Rechnung erstellen
-                </a>
+        <dl class="row g-3 mt-4 mb-0 small">
+            <div class="col-6 col-md-4">
+                <dt class="text-muted fw-semibold d-flex align-items-center gap-2">{{ ui.icon('calendar', 'bl-icon-sm') }} Mitglied seit</dt>
+                <dd class="mb-0 tabular">{{ member.created_at.strftime('%d.%m.%Y') if member.created_at else '–' }}</dd>
             </div>
+            <div class="col-6 col-md-4">
+                <dt class="text-muted fw-semibold d-flex align-items-center gap-2">{{ ui.icon('cake', 'bl-icon-sm') }} Geburtstag</dt>
+                <dd class="mb-0 tabular">{{ member.geburtsdatum.strftime('%d.%m.%Y') if member.geburtsdatum else '–' }}</dd>
+            </div>
+            <div class="col-12 col-md-4">
+                <dt class="text-muted fw-semibold d-flex align-items-center gap-2">{{ ui.icon('contract', 'bl-icon-sm') }} Aktuelles Abo</dt>
+                <dd class="mb-0">
+                    {% if current_contract %}
+                    {{ current_contract.contract_type.name if current_contract.contract_type else 'Vertrag' }}
+                    <span class="text-muted tabular">· {{ ('bis ' ~ current_contract.end_date.strftime('%d.%m.%Y')) if current_contract.end_date else 'unbefristet' }}</span>
+                    {% else %}<span class="text-muted">Kein gültiger Vertrag</span>{% endif %}
+                </dd>
+            </div>
+        </dl>
+
+        <div class="d-flex flex-wrap gap-2 mt-auto pt-4">
+            <a href="/members/{{ member.id }}/edit" class="btn btn-primary">{{ ui.icon('edit') }} Bearbeiten</a>
+            <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-outline-secondary">{{ ui.icon('contract') }} Vertrag</a>
+            <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-outline-secondary">{{ ui.icon('receipt') }} Rechnung</a>
+            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#auswertungModal">
+                {{ ui.icon('chart') }} Auswertung
+            </button>
+            <a href="/members/{{ member.id }}/card-pdf" class="btn btn-outline-secondary" target="_blank" rel="noopener">{{ ui.icon('card') }} Ausweis-PDF</a>
+            <a href="/members/{{ member.id }}/barcode" class="btn btn-outline-secondary" target="_blank" rel="noopener">{{ ui.icon('barcode') }} Barcode</a>
+            <form method="POST" action="/members/{{ member.id }}/deactivate" class="d-inline">
+                {% if member.is_active %}
+                <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Mitglied wirklich deaktivieren?')">
+                    {{ ui.icon('pause') }} Deaktivieren
+                </button>
+                {% else %}
+                <button type="submit" class="btn btn-outline-success" onclick="return confirm('Mitglied wirklich aktivieren?')">
+                    {{ ui.icon('check-circle') }} Aktivieren
+                </button>
+                {% endif %}
+            </form>
+        </div>
+    </section>
+
+    {# ── Offener Betrag ── #}
+    <section class="bl-tile span-4" aria-label="Offener Betrag">
+        {{ ui.stat(open_amount | chf(false), 'Offener Betrag' ~ ((' · ' ~ open_invoices | length ~ ' Rechnung' ~ ('' if open_invoices | length == 1 else 'en')) if open_invoices else ''), 'wallet', 'danger' if open_amount > 0 else 'success', 'CHF') }}
+        {% if open_amount > 0 %}
+        <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-outline-danger btn-sm mt-3">{{ ui.icon('receipt') }} Rechnung erstellen</a>
+        {% else %}
+        <div class="bl-trend up mt-2">{{ ui.icon('check-circle', 'bl-icon-sm') }} Alles bezahlt</div>
+        {% endif %}
+    </section>
+
+    {# ── Verträge Kennzahl ── #}
+    <a href="#contracts-title" class="bl-tile span-4">
+        {{ ui.stat(valid_contracts | length, 'Gültige Verträge · ' ~ contracts | length ~ ' total', 'contract', 'success' if valid_contracts else 'warning') }}
+    </a>
+
+    {# ── Kontaktdaten ── #}
+    <section class="bl-tile span-5" aria-labelledby="contact-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="contact-title">Kontaktdaten</h2>
+            <span class="bl-tile-icon is-info">{{ ui.icon('user') }}</span>
+        </div>
+        <ul class="bl-feed">
+            <li>
+                <span class="text-muted">{{ ui.icon('user') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">Anrede</span>
+                    {{ member.anrede or '–' }}
+                </span>
+            </li>
+            <li>
+                <span class="text-muted">{{ ui.icon('pin') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">Adresse</span>
+                    {{ member.strasse or '' }} {{ member.hausnr or '' }}<br>
+                    {{ member.land or 'CH' }}-{{ member.plz or '' }} {{ member.ort or '' }}
+                </span>
+            </li>
+            <li>
+                <span class="text-muted">{{ ui.icon('phone') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">Tel. privat</span>
+                    {% if member.telefon_privat %}<a href="tel:{{ member.telefon_privat }}" class="tabular">{{ member.telefon_privat }}</a>{% else %}–{% endif %}
+                </span>
+            </li>
+            <li>
+                <span class="text-muted">{{ ui.icon('phone') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">Tel. Geschäft</span>
+                    {% if member.telefon_geschaeft %}<a href="tel:{{ member.telefon_geschaeft }}" class="tabular">{{ member.telefon_geschaeft }}</a>{% else %}–{% endif %}
+                </span>
+            </li>
+            <li>
+                <span class="text-muted">{{ ui.icon('phone-pay') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">Mobile</span>
+                    {% if member.mobile %}<a href="tel:{{ member.mobile }}" class="tabular">{{ member.mobile }}</a>{% else %}–{% endif %}
+                </span>
+            </li>
+            <li>
+                <span class="text-muted">{{ ui.icon('mail') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    <span class="bl-person-meta d-block">E-Mail</span>
+                    {% if member.email %}<a href="mailto:{{ member.email }}" class="text-break">{{ member.email }}</a>{% else %}–{% endif %}
+                </span>
+            </li>
+        </ul>
+        {% if member.notizen %}
+        <div class="mt-4">
+            <div class="bl-tile-title mb-2">Notizen</div>
+            <div class="rounded p-3 small" style="background: var(--surface-2); white-space: pre-line;">{{ member.notizen }}</div>
         </div>
         {% endif %}
-    </div>
+    </section>
 
-    <!-- Right: Details -->
-    <div class="col-md-8">
-        <!-- Contact Data -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white fw-semibold">&#x1F4DE; Kontaktdaten</div>
-            <div class="card-body">
-                <div class="row g-2 small">
-                    <div class="col-sm-6">
-                        <label class="text-muted d-block">Anrede</label>
-                        <span>{{ member.anrede or '—' }}</span>
-                    </div>
-                    <div class="col-12">
-                        <label class="text-muted d-block">Adresse</label>
-                        <span>
-                            {{ member.strasse or '' }} {{ member.hausnr or '' }}<br>
-                            {{ member.land or 'CH' }}-{{ member.plz or '' }} {{ member.ort or '' }}
-                        </span>
-                    </div>
-                    <div class="col-sm-6">
-                        <label class="text-muted d-block">Tel. Privat</label>
-                        <span>{{ member.telefon_privat or '—' }}</span>
-                    </div>
-                    <div class="col-sm-6">
-                        <label class="text-muted d-block">Tel. Geschäft</label>
-                        <span>{{ member.telefon_geschaeft or '—' }}</span>
-                    </div>
-                    <div class="col-sm-6">
-                        <label class="text-muted d-block">Mobile</label>
-                        <span>{{ member.mobile or '—' }}</span>
-                    </div>
-                    <div class="col-sm-6">
-                        <label class="text-muted d-block">Email</label>
-                        {% if member.email %}
-                        <a href="mailto:{{ member.email }}">{{ member.email }}</a>
-                        {% else %}<span>—</span>{% endif %}
-                    </div>
-                    {% if member.notizen %}
-                    <div class="col-12">
-                        <label class="text-muted d-block">Notizen</label>
-                        <div class="bg-light rounded p-2">{{ member.notizen }}</div>
-                    </div>
-                    {% endif %}
-                </div>
+    {# ── Verträge ── #}
+    <section class="bl-tile span-7 p-0" aria-labelledby="contracts-title">
+        <div class="bl-tile-head px-4 pt-4">
+            <h2 class="bl-tile-title" id="contracts-title">Verträge</h2>
+            <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-ghost btn-sm">{{ ui.icon('plus', 'bl-icon-sm') }} Neuer Vertrag</a>
+        </div>
+        {% if contracts %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Vertragsart</th>
+                        <th scope="col">Laufzeit</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Time-Stop</th>
+                        <th scope="col"><span class="visually-hidden">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in contracts %}
+                    <tr>
+                        <td class="fw-semibold">{{ c.contract_type.name if c.contract_type else '–' }}</td>
+                        <td class="small tabular text-nowrap">
+                            {{ c.start_date.strftime('%d.%m.%Y') }} – {{ c.end_date.strftime('%d.%m.%Y') if c.end_date else 'unbefristet' }}
+                        </td>
+                        <td>
+                            {% if not c.is_active %}
+                            <span class="bl-status is-muted">Beendet</span>
+                            {% elif c.is_currently_paused %}
+                            <span class="bl-status is-warning">Pausiert</span>
+                            {% elif c.is_valid %}
+                            <span class="bl-status is-success">Aktiv</span>
+                            {% else %}
+                            <span class="bl-status is-danger">Abgelaufen</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted tabular text-nowrap">
+                            {% if c.paused_from and c.paused_to %}
+                            {{ c.paused_from.strftime('%d.%m.%Y') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
+                            {% else %}–{% endif %}
+                        </td>
+                        <td class="text-end">
+                            <a href="/contracts/{{ c.id }}/edit" class="bl-icon-btn" aria-label="Vertrag bearbeiten">{{ ui.icon('edit') }}</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        {% call ui.empty('Noch keine Verträge', 'Mit einem gültigen Vertrag kann das Mitglied einchecken.', 'contract') %}
+            <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-outline-secondary">{{ ui.icon('plus') }} Vertrag erfassen</a>
+        {% endcall %}
+        {% endif %}
+    </section>
+
+    {# ── Krankenkasse (Tarif 595) ── #}
+    {% set st = {'complete': ('Vollständig', 'is-success'), 'partial': ('Beleg möglich, XML unvollständig', 'is-warning'), 'missing': ('Unvollständig', 'is-danger')}[t595_status] %}
+    <section class="bl-tile span-12" aria-labelledby="insurance-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="insurance-title">Krankenkasse · Tarif 595</h2>
+            <div class="d-flex align-items-center gap-2">
+                <span class="bl-status {{ st[1] }}">{{ st[0] }}</span>
+                <a href="/members/{{ member.id }}/edit#insurance-title" class="bl-icon-btn" aria-label="Krankenkassen-Angaben bearbeiten">{{ ui.icon('edit') }}</a>
             </div>
         </div>
-
-        <!-- Contracts -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <span class="fw-semibold">&#x1F4CB; Verträge</span>
-                <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-sm btn-primary">+ Neuer Vertrag</a>
+        <div class="row g-4">
+            <div class="col-md-6">
+                <dl class="row g-2 mb-0 small">
+                    <dt class="col-5 text-muted fw-semibold">Krankenkasse</dt>
+                    <dd class="col-7 mb-0">{{ member.krankenkasse or '–' }}{% if member.krankenkasse_gln %}<span class="d-block text-muted tabular">GLN {{ member.krankenkasse_gln }}</span>{% endif %}</dd>
+                    <dt class="col-5 text-muted fw-semibold">Versichertennummer</dt>
+                    <dd class="col-7 mb-0 tabular">{{ member.versicherten_nr or '–' }}</dd>
+                    <dt class="col-5 text-muted fw-semibold">AHV-Nummer</dt>
+                    <dd class="col-7 mb-0 tabular">{{ member.ahv_nr or '–' }}</dd>
+                    <dt class="col-5 text-muted fw-semibold">Geschlecht</dt>
+                    <dd class="col-7 mb-0">{{ {'male': 'männlich', 'female': 'weiblich'}.get(member.gender_t595, '–') }}{% if member.gender_t595 and not member.geschlecht %} <span class="text-muted">(aus Anrede)</span>{% endif %}</dd>
+                </dl>
             </div>
-            <div class="card-body p-0">
-                {% if contracts %}
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Vertragsart</th>
-                                <th>Von</th>
-                                <th>Bis</th>
-                                <th>Status</th>
-                                <th>Time-Stop</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for c in contracts %}
-                            <tr>
-                                <td class="fw-semibold">{{ c.contract_type.name if c.contract_type else '—' }}</td>
-                                <td class="small">{{ c.start_date.strftime('%d.%m.%Y') }}</td>
-                                <td class="small">{{ c.end_date.strftime('%d.%m.%Y') if c.end_date else '∞' }}</td>
-                                <td>
-                                    {% if not c.is_active %}
-                                    <span class="badge bg-secondary">Beendet</span>
-                                    {% elif c.is_currently_paused %}
-                                    <span class="badge bg-warning text-dark">Pausiert</span>
-                                    {% elif c.is_valid %}
-                                    <span class="badge bg-success">Aktiv</span>
-                                    {% else %}
-                                    <span class="badge bg-danger">Abgelaufen</span>
-                                    {% endif %}
-                                </td>
-                                <td class="small text-muted">
-                                    {% if c.paused_from and c.paused_to %}
-                                    {{ c.paused_from.strftime('%d.%m.%Y') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
-                                    {% else %}—{% endif %}
-                                </td>
-                                <td>
-                                    <a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F;</a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <div class="text-center text-muted py-3 small">Noch keine Verträge</div>
-                {% endif %}
+            <div class="col-md-6">
+                <ul class="list-unstyled mb-0 small d-grid gap-1">
+                    {% for item in t595_checklist %}
+                    <li class="d-flex align-items-start gap-2">
+                        <span class="{{ 'text-success' if item.ok else ('text-danger' if item.required else 'text-warning') }}">{{ ui.icon('check-circle' if item.ok else ('x-circle' if item.required else 'alert'), 'bl-icon-sm') }}</span>
+                        <span>{{ item.label }}{% if not item.ok and item.required %} <span class="text-muted">– Pflicht für den Beleg</span>{% elif not item.ok %} <span class="text-muted">– nötig für das XML</span>{% endif %}{% if item.hint and not item.ok %}<span class="d-block text-muted">{{ item.hint }}</span>{% endif %}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
             </div>
         </div>
+        {% if t595_belege %}
+        <ul class="bl-feed mt-3">
+            {% for b in t595_belege %}
+            <li>
+                <span class="bl-tile-icon {{ {'confirmed': 'is-success', 'cancelled': '', 'error': 'is-danger'}[b.status] }}">{{ ui.icon('receipt', 'bl-icon-sm') }}</span>
+                <span class="flex-grow-1 min-w-0">
+                    {% if b.status == 'error' %}Fehler beim Erstellen{% else %}Beleg Nr. <span class="tabular">{{ b.invoice_no }}</span>{% endif %}
+                    · Tarifziffer {{ b.tariff_code or '–' }} × {{ b.quantity or '–' }}
+                    {% if b.contract_id %}· <a href="/contracts/{{ b.contract_id }}">Vertrag #{{ b.contract_id }}</a>{% endif %}
+                </span>
+                <span class="bl-status {{ {'confirmed': 'is-success', 'cancelled': 'is-muted', 'error': 'is-danger'}[b.status] }}">{{ {'confirmed': 'Erstellt', 'cancelled': 'Storniert', 'error': 'Fehler'}[b.status] }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
 
-        <!-- Invoices -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <span class="fw-semibold">&#x1F4B0; Rechnungen</span>
-                <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-sm btn-outline-primary">+ Neue Rechnung</a>
-            </div>
-            <div class="card-body p-0">
-                {% if invoices %}
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Rechnungs-Nr</th>
-                                <th>Datum</th>
-                                <th>Total CHF</th>
-                                <th>Bezahlt CHF</th>
-                                <th>Offen CHF</th>
-                                <th>Status</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for inv in invoices %}
-                            <tr>
-                                <td><a href="/invoices/{{ inv.id }}" class="text-decoration-none fw-semibold">{{ inv.invoice_nr }}</a></td>
-                                <td class="small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
-                                <td>{{ "%.2f"|format(inv.total) }}</td>
-                                <td class="text-success">{{ "%.2f"|format(inv.paid_amount) }}</td>
-                                <td class="{% if inv.open_amount > 0 %}text-danger fw-bold{% endif %}">
-                                    {{ "%.2f"|format(inv.open_amount) }}
-                                </td>
-                                <td>
-                                    {% set s = inv.status %}
-                                    <span class="badge
-                                        {% if s == 'paid' %}bg-success
-                                        {% elif s == 'overdue' %}bg-danger
-                                        {% elif s == 'partial' %}bg-warning text-dark
-                                        {% elif s == 'sent' %}bg-info
-                                        {% else %}bg-secondary{% endif %}">
-                                        {% if s == 'paid' %}Bezahlt
-                                        {% elif s == 'overdue' %}Überfällig
-                                        {% elif s == 'partial' %}Teilzahlung
-                                        {% elif s == 'sent' %}Gesendet
-                                        {% elif s == 'draft' %}Entwurf
-                                        {% else %}{{ s }}{% endif %}
-                                    </span>
-                                </td>
-                                <td>
-                                    <a href="/invoices/{{ inv.id }}" class="btn btn-xs btn-outline-primary">&#x1F441;</a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <div class="text-center text-muted py-3 small">Noch keine Rechnungen</div>
-                {% endif %}
-            </div>
+    {# ── Rechnungen ── #}
+    <section class="bl-tile span-12 p-0" aria-labelledby="invoices-title">
+        <div class="bl-tile-head px-4 pt-4">
+            <h2 class="bl-tile-title d-flex align-items-center gap-2" id="invoices-title">
+                Rechnungen
+                {% if invoices %}<span class="badge bg-secondary">{{ invoices | length }}</span>{% endif %}
+            </h2>
+            <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-ghost btn-sm">{{ ui.icon('plus', 'bl-icon-sm') }} Neue Rechnung</a>
         </div>
-    </div>
+        {% if invoices %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Rechnungs-Nr.</th>
+                        <th scope="col">Datum</th>
+                        <th scope="col" class="text-end">Total CHF</th>
+                        <th scope="col" class="text-end">Bezahlt CHF</th>
+                        <th scope="col" class="text-end">Offen CHF</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Aktionen</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in invoices %}
+                    <tr>
+                        <td><a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a></td>
+                        <td class="small tabular">{{ inv.date.strftime('%d.%m.%Y') }}</td>
+                        <td class="text-end tabular">{{ inv.total | chf(false) }}</td>
+                        <td class="text-end tabular text-success">{{ inv.paid_amount | chf(false) }}</td>
+                        <td class="text-end tabular {% if inv.open_amount > 0 %}text-danger fw-bold{% else %}text-muted{% endif %}">{{ inv.open_amount | chf(false) }}</td>
+                        <td>{{ ui.invoice_status(inv.status) }}</td>
+                        <td class="text-end">
+                            <a href="/invoices/{{ inv.id }}" class="bl-icon-btn" aria-label="Rechnung {{ inv.invoice_nr }} öffnen">{{ ui.icon('chevron-right') }}</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        {{ ui.empty('Noch keine Rechnungen', 'Rechnungen für dieses Mitglied erscheinen hier.', 'receipt') }}
+        {% endif %}
+    </section>
+
 </div>
 
-<!-- Auswertung Modal -->
+{# ── Auswertung (Modal) ── #}
 <div class="modal fade" id="auswertungModal" tabindex="-1" aria-labelledby="auswertungLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="auswertungLabel">&#x1F4CA; Trainingsauswertung erstellen</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h2 class="modal-title h5 d-flex align-items-center gap-2" id="auswertungLabel">{{ ui.icon('chart') }} Trainingsauswertung</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schliessen"></button>
             </div>
             <div class="modal-body">
                 <p class="text-muted small mb-3">
-                    Wählen Sie den Monat und das Jahr für die Auswertung von
-                    <strong>{{ member.full_name }}</strong>. Das PDF kann an die Versicherung
-                    oder den Arzt gesendet werden.
+                    Monat und Jahr für die Auswertung von <strong>{{ member.full_name }}</strong> wählen.
+                    Das PDF kann an die Versicherung oder den Arzt gesendet werden.
                 </p>
                 <div class="row g-3">
                     <div class="col-7">
-                        <label for="auswertung-month" class="form-label fw-semibold">Monat</label>
+                        <label for="auswertung-month" class="form-label">Monat</label>
                         <select id="auswertung-month" class="form-select">
                             <option value="1">Januar</option>
                             <option value="2">Februar</option>
@@ -280,16 +342,15 @@
                         </select>
                     </div>
                     <div class="col-5">
-                        <label for="auswertung-year" class="form-label fw-semibold">Jahr</label>
-                        <input type="number" id="auswertung-year" class="form-select"
-                               min="2020" max="2099">
+                        <label for="auswertung-year" class="form-label">Jahr</label>
+                        <input type="number" id="auswertung-year" class="form-control tabular" min="2020" max="2099">
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
-                <button type="button" class="btn btn-success" id="auswertung-submit">
-                    &#x1F4C4; PDF erstellen &amp; öffnen
+                <button type="button" class="btn btn-primary" id="auswertung-submit">
+                    {{ ui.icon('download') }} PDF erstellen &amp; öffnen
                 </button>
             </div>
         </div>
@@ -299,21 +360,22 @@
 
 {% block scripts %}
 <script>
-(function() {
+(function () {
     const now = new Date();
     const monthSel = document.getElementById('auswertung-month');
     const yearInput = document.getElementById('auswertung-year');
     monthSel.value = String(now.getMonth() + 1);
     yearInput.value = now.getFullYear();
 
-    document.getElementById('auswertung-submit').addEventListener('click', function() {
+    document.getElementById('auswertung-submit').addEventListener('click', function () {
         const month = monthSel.value;
         const year = yearInput.value;
         if (!month || !year || year < 2020 || year > 2099) {
-            alert('Bitte einen gültigen Monat und ein gültiges Jahr eingeben.');
+            if (window.blToast) blToast('Bitte einen gültigen Monat und ein gültiges Jahr eingeben.', 'danger');
+            else alert('Bitte einen gültigen Monat und ein gültiges Jahr eingeben.');
             return;
         }
-        const url = `/members/{{ member.id }}/auswertung-pdf?month=${month}&year=${year}`;
+        const url = `/members/{{ member.id }}/auswertung-pdf?month=${encodeURIComponent(month)}&year=${encodeURIComponent(year)}`;
         window.open(url, '_blank');
         const modal = bootstrap.Modal.getInstance(document.getElementById('auswertungModal'));
         if (modal) modal.hide();

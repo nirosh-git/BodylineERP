@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Buchhaltung</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Buchhaltung', eyebrow='Finanzen', subtitle=anzahl ~ ' Buchungszeilen · doppelte Buchführung nach KMU-Kontenrahmen', eyebrow_icon='calculator') %}
+  <form method="post" action="/buchhaltung/sync" class="d-inline">
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Neu abgleichen</button>
+  </form>
+  <a href="/buchhaltung/treuhand" class="btn btn-primary">{{ ui.icon('download') }} Treuhand-Export</a>
+{% endcall %}
+{% set aktiv = 'uebersicht' %}{% include "buchhaltung/_nav.html" %}
+
+<div class="bl-bento bl-stagger">
+  <a href="/buchhaltung/konten/{{ ks.konto_kasse }}" class="bl-tile span-3">{{ ui.stat(k.kasse | chf(false), 'Kasse ' ~ ks.konto_kasse, 'cash', 'success', 'CHF') }}</a>
+  <a href="/buchhaltung/konten/{{ ks.konto_bank }}" class="bl-tile span-3">{{ ui.stat(k.bank | chf(false), 'Bank ' ~ ks.konto_bank, 'bank', 'info', 'CHF') }}</a>
+  <a href="/buchhaltung/konten/{{ ks.konto_karten }}" class="bl-tile span-3">{{ ui.stat(k.karten | chf(false), 'Karten / TWINT ' ~ ks.konto_karten, 'card', 'violet', 'CHF') }}</a>
+  <a href="/buchhaltung/konten/{{ ks.konto_debitoren }}" class="bl-tile span-3">{{ ui.stat(k.debitoren | chf(false), 'Debitoren ' ~ ks.konto_debitoren, 'receipt', 'warning', 'CHF') }}</a>
+  <a href="/buchhaltung/abos" class="bl-tile span-4">{{ ui.stat(k.abo | chf(false), 'Abo-Vorauszahlungen ' ~ ks.konto_abo_voraus, 'contract', 'warning', 'CHF') }}
+    <div class="small text-muted mt-2">im Voraus bezahlte, noch nicht verbrauchte Abos</div></a>
+  <a href="/buchhaltung/mwst" class="bl-tile span-4">{{ ui.stat(k.mwst | chf(false), 'Geschuldete MWST ' ~ ks.konto_mwst, 'calculator', 'danger', 'CHF') }}
+    <div class="small text-muted mt-2">Saldo Konto, noch nicht abgerechnet</div></a>
+  <a href="/buchhaltung/bilanz" class="bl-tile span-4">{{ ui.stat(k.ergebnis | chf(false), 'Ergebnis ' ~ heute.year ~ ' (laufend)', 'trend', 'success' if k.ergebnis >= 0 else 'danger', 'CHF') }}</a>
+
+  <section class="bl-tile span-6" aria-labelledby="chk-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="chk-title">Kontrollen</h2><span class="bl-tile-icon">{{ ui.icon('check-circle') }}</span></div>
+    <ul class="bl-feed">
+      {% for b in befunde %}
+      <li><span class="bl-status {{ 'is-danger' if b.art == 'fehler' else 'is-warning' }}">{{ 'Fehler' if b.art == 'fehler' else 'Hinweis' }}</span><span class="flex-grow-1">{{ b.text }}</span></li>
+      {% else %}
+      <li><span class="bl-status is-success">In Ordnung</span><span class="flex-grow-1">Journal ausgeglichen, Debitoren = offene Rechnungen, Abo-Schulden = Konto 2030.</span></li>
+      {% endfor %}
+      <li><span class="flex-grow-1 text-muted">Periodensperre</span><span>{% if sperre %}bis {{ sperre.gesperrt_bis.strftime('%d.%m.%Y') }}{% else %}keine{% endif %}</span></li>
+      {% if stats and stats.neu is defined %}
+      <li><span class="flex-grow-1 text-muted">Letzter Abgleich (eben)</span><span class="small">{{ stats.neu }} neu · {{ stats.storniert }} storniert · {{ stats.gegenbuchungen }} Gegenbuchungen</span></li>
+      {% endif %}
+    </ul>
+  </section>
+
+  <section class="bl-tile is-flush span-6" aria-labelledby="last-title">
+    <div class="bl-tile-head px-4 pt-4"><h2 class="bl-tile-title" id="last-title">Letzte Buchungen</h2><a href="/buchhaltung/journal" class="btn btn-ghost btn-sm">Journal {{ ui.icon('arrow-right', 'bl-icon-sm') }}</a></div>
+    {% if letzte %}
+    <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+      <thead><tr><th>Datum</th><th>Text</th><th>Soll / Haben</th><th class="text-end">Betrag</th></tr></thead>
+      <tbody>
+      {% for b in letzte %}
+      <tr><td class="tabular text-nowrap">{{ b.datum.strftime('%d.%m.%Y') }}</td><td class="small">{{ b.text }}</td>
+          <td class="tabular text-nowrap">{{ b.soll }} / {{ b.haben }}</td><td class="text-end tabular">{{ b.betrag | chf }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% else %}{{ ui.empty('Noch keine Buchungen', 'Rechnungen und Zahlungen werden automatisch gebucht.', 'list') }}{% endif %}
+  </section>
+</div>
+{% endblock %}

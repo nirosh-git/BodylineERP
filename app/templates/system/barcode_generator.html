@@ -1,75 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Barcode Generator – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Barcodes – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/system/" class="text-decoration-none">System</a></li>
-<li class="breadcrumb-item active">Barcode Generator</li>
+<li class="breadcrumb-item"><a href="/system/">Einstellungen</a></li>
+<li class="breadcrumb-item active">Barcodes</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">&#x1F4F7; Barcode Generator</h2>
-</div>
+{{ ui.page_head('Barcodes', eyebrow='Einstellungen', subtitle='Code128-Barcodes für Ausweise und Etiketten erzeugen', eyebrow_icon='barcode') }}
 
-<div class="row g-4">
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white fw-semibold">Barcode erstellen</div>
-            <div class="card-body">
-                <form method="POST" action="/system/barcode-generator">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Code / Text</label>
-                        <input type="text" name="code" class="form-control"
-                               value="{{ code or '' }}"
-                               placeholder="z.B. BL000042 oder beliebiger Text"
-                               required autofocus>
-                        <div class="form-text">Code128 Format. Für Mitglieder: BL + 6-stellige EDV-Nr (z.B. BL000042)</div>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">Barcode generieren</button>
-                </form>
-            </div>
-        </div>
+<div class="bl-bento">
 
-        {% if barcode_url %}
-        <div class="card border-0 shadow-sm mt-3">
-            <div class="card-header bg-white fw-semibold">Ergebnis</div>
-            <div class="card-body text-center">
-                <img src="{{ barcode_url }}" class="img-fluid mb-3" style="max-height:100px;"
-                     onerror="this.alt='Barcode konnte nicht geladen werden'">
-                <div class="text-muted small mb-3">Code: <strong>{{ code }}</strong></div>
-                <a href="{{ barcode_url }}" download class="btn btn-outline-primary">
-                    &#x1F4E5; Barcode herunterladen
-                </a>
-            </div>
+    <form method="POST" action="/system/barcode-generator" class="bl-tile span-6">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title">Barcode erzeugen</h2>
+            <span class="bl-tile-icon">{{ ui.icon('barcode') }}</span>
         </div>
-        {% endif %}
-    </div>
+        <label class="form-label" for="bc-code">Code oder Text</label>
+        <input type="text" id="bc-code" name="code" class="form-control form-control-lg tabular"
+               value="{{ code or '' }}"
+               placeholder="z.B. BL000042"
+               required autofocus>
+        <div class="form-text">Für Mitglieder: BL + 6-stellige Nummer (z.B. BL000042).</div>
+        <div class="d-flex justify-content-end mt-4">
+            <button type="submit" class="btn btn-primary">{{ ui.icon('sparkles') }} Erzeugen</button>
+        </div>
+    </form>
 
-    <div class="col-md-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white fw-semibold">Mitglieder-Barcodes</div>
-            <div class="card-body">
-                <p class="text-muted small">
-                    Barcodes für einzelne Mitglieder können direkt aus dem Mitgliederprofil
-                    generiert und auf dem Ausweis gedruckt werden.
-                </p>
-                <a href="/members/" class="btn btn-outline-secondary w-100">
-                    Zu den Mitgliedern
-                </a>
-            </div>
+    {% if barcode_url %}
+    <section class="bl-tile is-hero span-6 d-flex flex-column" aria-labelledby="bc-result">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="bc-result">Ergebnis</h2>
+            <span class="bl-tile-icon is-success">{{ ui.icon('check') }}</span>
         </div>
+        <div class="text-center flex-grow-1 d-flex flex-column justify-content-center">
+            <img src="{{ barcode_url }}" alt="Barcode für {{ code }}" class="img-fluid mx-auto mb-3 rounded" style="max-height: 120px;"
+                 onerror="this.alt='Barcode konnte nicht geladen werden'">
+            <div class="bl-stat-value" style="font-size: 1.6rem;">{{ code }}</div>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+            <a href="{{ barcode_url }}" download class="btn btn-outline-secondary">{{ ui.icon('download') }} Herunterladen</a>
+        </div>
+    </section>
+    {% endif %}
 
-        <div class="card border-0 shadow-sm mt-3">
-            <div class="card-header bg-white fw-semibold">&#x2139; Barcode Format</div>
-            <div class="card-body small text-muted">
-                <ul class="mb-0">
-                    <li>Format: Code128 (automatische Zeichenoptimierung)</li>
-                    <li>Lesbar mit allen Standard-Barcodescannern</li>
-                    <li>Mitgliedsbarcodes: <code>BL000001</code> bis <code>BL999999</code></li>
-                    <li>Scanner sendet Barcode als Tastatureingabe an den Browser</li>
-                    <li>Das Terminal erkennt schnelle Eingaben automatisch als Scan</li>
-                </ul>
-            </div>
+    <section class="bl-tile span-6" aria-labelledby="bc-members">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="bc-members">Mitglieder-Barcodes</h2>
+            <span class="bl-tile-icon is-violet">{{ ui.icon('users') }}</span>
         </div>
-    </div>
+        <p class="text-muted">Barcodes für einzelne Mitglieder lassen sich direkt im Mitgliederprofil erzeugen und auf den Ausweis drucken.</p>
+        <a href="/members/" class="btn btn-outline-secondary">{{ ui.icon('users') }} Zu den Mitgliedern</a>
+    </section>
+
+    <section class="bl-tile span-6" aria-labelledby="bc-format">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="bc-format">Format</h2>
+            <span class="bl-tile-icon is-info">{{ ui.icon('info') }}</span>
+        </div>
+        <ul class="bl-feed small">
+            <li>{{ ui.icon('check', 'text-success') }} Code128 mit automatischer Zeichenoptimierung</li>
+            <li>{{ ui.icon('check', 'text-success') }} Lesbar mit allen Standard-Barcodescannern</li>
+            <li>{{ ui.icon('check', 'text-success') }} Mitglieder: <code>BL000001</code> bis <code>BL999999</code></li>
+            <li>{{ ui.icon('check', 'text-success') }} Der Scanner sendet den Code als Tastatureingabe</li>
+            <li>{{ ui.icon('check', 'text-success') }} Der Kiosk erkennt schnelle Eingaben automatisch als Scan</li>
+        </ul>
+    </section>
+
 </div>
 {% endblock %}

@@ -123,13 +123,26 @@ MWST_SAETZE = (MWST_NORMAL, MWST_REDUZIERT, 0.0)
 
 # ─── Firmendaten (Rechnungen, QR-Rechnung) ──────────────────────────────
 FIRMA_NAME = _env("FIRMA_NAME", "Bodyline Fitness Center")
-FIRMA_STRASSE = _env("FIRMA_STRASSE", "Musterstrasse")
-FIRMA_HAUSNR = _env("FIRMA_HAUSNR", "1")
-FIRMA_PLZ = _env("FIRMA_PLZ", "8000")
-FIRMA_ORT = _env("FIRMA_ORT", "Zürich")
+FIRMA_STRASSE = _env("FIRMA_STRASSE", "Güterstrasse")
+FIRMA_HAUSNR = _env("FIRMA_HAUSNR", "14")
+FIRMA_PLZ = _env("FIRMA_PLZ", "3550")
+FIRMA_ORT = _env("FIRMA_ORT", "Langnau")
 FIRMA_LAND = _env("FIRMA_LAND", "CH")
-FIRMA_TELEFON = _env("FIRMA_TELEFON", "+41 44 123 45 67")
+FIRMA_TELEFON = _env("FIRMA_TELEFON", "034 402 19 33")
 FIRMA_EMAIL = _env("FIRMA_EMAIL", "info@bodyline.ch")
 FIRMA_MWST_NR = _env("FIRMA_MWST_NR", "CHE-123.456.789 MWST")
 # IBAN oder QR-IBAN des Bodyline-Kontos. Leer = kein QR-Zahlteil.
 FIRMA_IBAN = _env("FIRMA_IBAN", "")
+
+
+# ─── Tarif 595 (Rückforderungsbelege für die Krankenkasse) ──────────────
+# Bodyline erstellt die Belege selbst (PDF, Barcodeblatt, XML 5.0).
+# ZSR und GLN des Betriebs sind für jeden Beleg Pflicht (Wegleitung 3.1):
+# ohne beide lassen sich Belege prüfen, aber nicht erstellen.
+FIRMA_ZSR = _env("FIRMA_ZSR", "Y005289")
+FIRMA_GLN = _env("FIRMA_GLN", "")
+# Kanton des Betriebs (Behandlungskanton im XML)
+FIRMA_KANTON = _env("FIRMA_KANTON", "BE")
+# "1" = nach einem erfolgreichen Abo-Verkauf den Beleg automatisch erstellen,
+# sofern alle Daten vollständig sind. Fehler brechen den Verkauf nie ab.
+TARIF595_AUTO = _env_bool("TARIF595_AUTO", False)

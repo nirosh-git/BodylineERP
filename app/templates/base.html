@@ -1,199 +1,230 @@
+{% import "_ui.html" as ui %}
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Bodyline ERP{% endblock %}</title>
+    <meta name="color-scheme" content="dark light">
+    <title>{% block title %}Bodyline{% endblock %}</title>
+    <script>
+      /* Theme vor dem ersten Zeichnen setzen (kein Aufblitzen) */
+      (function () { try { var t = localStorage.getItem('bl-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {} })();
+    </script>
+    <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=barlow:400,500,600,700|barlow-condensed:500,600,700&display=swap">
     <link rel="stylesheet" href="/static/css/bootstrap.min.css">
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/bodyline.css">
+    {% block head %}{% endblock %}
 </head>
 <body>
+{% include "_icons.html" %}
+
 {% if current_user and current_user.role >= 1 %}
-<div class="d-flex" id="wrapper">
-    <!-- Sidebar -->
-    <nav id="sidebar" class="sidebar d-flex flex-column flex-shrink-0 p-0">
-        <div class="sidebar-header p-3">
-            <div class="d-flex align-items-center">
-                <div class="sidebar-logo me-2">
-                    <span class="fw-bold text-white fs-5">BL</span>
-                </div>
-                <div>
-                    <div class="text-white fw-bold">BODYLINE</div>
-                    <div class="text-white-50" style="font-size:0.7rem;">Fitness Center ERP</div>
-                </div>
-            </div>
+{%- set path = request.url.path -%}
+{%- set is_buero = current_user.role >= 2 -%}
+<a class="bl-skip" href="#main">Zum Inhalt springen</a>
+
+<!-- ─────────── Topbar ─────────── -->
+<header class="bl-topbar">
+    <a class="bl-brand" href="/dashboard" aria-label="Bodyline – Heute">
+        <img src="/static/img/logo.svg" alt="">
+        <span class="bl-brand-word">BODYLINE<small>STUDIO</small></span>
+    </a>
+
+    <button type="button" class="bl-cmd-trigger" data-cmdk-open aria-label="Suchen oder Befehl ausführen (Ctrl K)">
+        {{ ui.icon('search') }}
+        <span>Mitglied suchen, Aktion starten …</span>
+        <kbd>Ctrl K</kbd>
+    </button>
+
+    <div class="bl-top-actions">
+        <a href="/checkin/present" class="bl-presence" title="Jetzt im Studio">
+            <span class="bl-live-dot" aria-hidden="true"></span>
+            <strong id="present-count">–</strong><span class="label">im Studio</span>
+        </a>
+
+        <div class="dropdown">
+            <button class="btn btn-primary btn-sm d-none d-md-inline-flex" data-bs-toggle="dropdown" aria-expanded="false">
+                {{ ui.icon('plus') }} Neu
+            </button>
+            <button class="bl-icon-btn d-md-none" data-bs-toggle="dropdown" aria-label="Neu erfassen">{{ ui.icon('plus') }}</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" href="/contracts/new">{{ ui.icon('contract') }} Abo verkaufen</a></li>
+                <li><a class="dropdown-item" href="/members/new">{{ ui.icon('user-plus') }} Mitglied</a></li>
+                <li><a class="dropdown-item" href="/invoices/new">{{ ui.icon('receipt') }} Rechnung</a></li>
+            </ul>
         </div>
 
-        <div class="sidebar-section-label px-3 py-1">HAUPTMODULE</div>
-        <ul class="nav flex-column px-2">
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/checkin/terminal') %}active{% endif %}"
-                   href="/checkin/terminal">
-                    <span class="nav-icon">&#x1F6AA;</span> Zutrittskontrolle
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/members') %}active{% endif %}"
-                   href="/members/">
-                    <span class="nav-icon">&#x1F465;</span> Adresskartei
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/contracts') and not request.url.path.startswith('/contracts/types') %}active{% endif %}"
-                   href="/contracts/">
-                    <span class="nav-icon">&#x1F4CB;</span> Mitgliederverträge
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/contracts/types') %}active{% endif %}"
-                   href="/contracts/types">
-                    <span class="nav-icon">&#x1F4C4;</span> Vertragsarten
-                </a>
-            </li>
-        </ul>
+        <button type="button" class="bl-icon-btn" id="theme-toggle" aria-label="Hell/Dunkel umschalten">
+            <span class="theme-dark-only">{{ ui.icon('sun') }}</span>
+            <span class="theme-light-only">{{ ui.icon('moon') }}</span>
+        </button>
 
-        <div class="sidebar-section-label px-3 py-1 mt-2">OPERATIVE TOOLS</div>
-        <ul class="nav flex-column px-2">
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/pos') %}active{% endif %}"
-                   href="/pos/terminal">
-                    <span class="nav-icon">&#x1F4B3;</span> Kasse (POS)
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/checkin/present' %}active{% endif %}"
-                   href="/checkin/present">
-                    <span class="nav-icon">&#x1F7E2;</span> Wer ist anwesend
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/invoices') %}active{% endif %}"
-                   href="/invoices/">
-                    <span class="nav-icon">&#x1F4B0;</span> Rechnungen
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/reports/debtors' %}active{% endif %}"
-                   href="/reports/debtors">
-                    <span class="nav-icon">&#x1F4CA;</span> Debitorenkontrolle
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/reports/performance' %}active{% endif %}"
-                   href="/reports/performance">
-                    <span class="nav-icon">&#x1F4C8;</span> Leistungsabrechnung
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/reports/statistics' %}active{% endif %}"
-                   href="/reports/statistics">
-                    <span class="nav-icon">&#x1F4C9;</span> Auswertungen
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/articles') %}active{% endif %}"
-                   href="/articles/">
-                    <span class="nav-icon">&#x1F6CD;</span> Artikel
-                </a>
-            </li>
-        </ul>
-
-        {% if current_user.role >= 2 %}
-        <div class="sidebar-section-label px-3 py-1 mt-2">BUCHHALTUNG</div>
-        <ul class="nav flex-column px-2">
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/pos/finanzen' %}active{% endif %}"
-                   href="/pos/finanzen">
-                    <span class="nav-icon">&#x1F4CA;</span> MwSt / Finanzen
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path == '/pos/tagesabschluss' %}active{% endif %}"
-                   href="/pos/tagesabschluss">
-                    <span class="nav-icon">&#x1F4CB;</span> Tagesabschluss
-                </a>
-            </li>
-        </ul>
-
-        <div class="sidebar-section-label px-3 py-1 mt-2">SYSTEM</div>
-        <ul class="nav flex-column px-2">
-            <li class="nav-item">
-                <a class="nav-link sidebar-link {% if request.url.path.startswith('/system') %}active{% endif %}"
-                   href="/system/">
-                    <span class="nav-icon">&#x2699;</span> Einstellungen
-                </a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link sidebar-link"
-                   href="/system/barcode-generator">
-                    <span class="nav-icon">&#x1F4F7;</span> Barcode generieren
-                </a>
-            </li>
-        </ul>
-        {% endif %}
-
-        <div class="mt-auto p-3 sidebar-footer">
-            <div class="text-white-50 small mb-2">
-                <span class="badge bg-secondary">
-                    {% if current_user.role == 2 %}Büro{% elif current_user.role == 1 %}Empfang{% endif %}
-                </span>
-                {{ current_user.username }}
-            </div>
-            <a href="/auth/logout" class="btn btn-sm btn-outline-light w-100">Abmelden</a>
+        <div class="dropdown">
+            <button class="bl-avatar-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Benutzermenü">
+                <span class="bl-avatar sm">{{ (current_user.full_name or current_user.username)[:2] | upper }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end" style="min-width: 240px;">
+                <li class="px-3 py-2">
+                    <div class="fw-semibold">{{ current_user.full_name or current_user.username }}</div>
+                    <div class="small text-muted">{{ 'Büro' if is_buero else 'Empfang' }} · {{ current_user.username }}</div>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="/system/password">{{ ui.icon('key') }} Passwort ändern</a></li>
+                {% if is_buero %}<li><a class="dropdown-item" href="/system/">{{ ui.icon('settings') }} System</a></li>{% endif %}
+                <li><a class="dropdown-item" href="/checkin/terminal" target="_blank" rel="noopener">{{ ui.icon('scan') }} Kiosk öffnen</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item text-danger" href="/auth/logout">{{ ui.icon('logout') }} Abmelden</a></li>
+            </ul>
         </div>
+    </div>
+</header>
+
+<!-- ─────────── Inhalt ─────────── -->
+<main id="main" class="bl-main" tabindex="-1">
+    {% if self.breadcrumb() | trim %}
+    <nav aria-label="Pfad">
+        <ol class="bl-crumbs breadcrumb">
+            <li class="breadcrumb-item"><a href="/dashboard">Heute</a></li>
+            {% block breadcrumb %}{% endblock %}
+        </ol>
     </nav>
+    {% endif %}
+    {% block content %}{% endblock %}
+</main>
 
-    <!-- Main Content -->
-    <div id="page-content-wrapper" class="flex-grow-1">
-        <!-- Top Bar -->
-        <nav class="navbar navbar-light bg-white border-bottom px-3 py-2">
-            <div class="d-flex align-items-center">
-                <button class="btn btn-sm btn-outline-secondary me-3" id="sidebarToggle">&#9776;</button>
-                <nav aria-label="breadcrumb">
-                    <ol class="breadcrumb mb-0">
-                        <li class="breadcrumb-item"><a href="/dashboard" class="text-decoration-none">Dashboard</a></li>
-                        {% block breadcrumb %}{% endblock %}
-                    </ol>
-                </nav>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-success" id="present-badge">
-                    &#x1F7E2; <span id="present-count">...</span> anwesend
-                </span>
-                <a href="/checkin/terminal" class="btn btn-sm btn-primary">Terminal</a>
-            </div>
-        </nav>
+<!-- ─────────── Dock ─────────── -->
+{%- macro dock_item(href, icon_name, label, active, extra="") -%}
+<a href="{{ href }}" class="bl-dock-item {{ 'active' if active }} {{ extra }}"{% if active %} aria-current="page"{% endif %}>
+    {{ ui.icon(icon_name) }}<span>{{ label }}</span>
+</a>
+{%- endmacro %}
+<nav class="bl-dock" aria-label="Hauptnavigation">
+    {{ dock_item('/dashboard', 'home', 'Heute', path == '/dashboard') }}
+    {{ dock_item('/checkin/present', 'activity', 'Live', path.startswith('/checkin')) }}
+    {{ dock_item('/members/', 'users', 'Mitglieder', path.startswith('/members')) }}
+    {{ dock_item('/contracts/', 'contract', 'Abos', path.startswith('/contracts')) }}
+    {{ dock_item('/invoices/', 'receipt', 'Rechnungen', path.startswith('/invoices'), 'optional') }}
+    <span class="bl-dock-sep" aria-hidden="true"></span>
+    <button type="button" class="bl-dock-item {{ 'active' if path.startswith('/reports') or path.startswith('/system') or path.startswith('/finanzen') or path.startswith('/tarif595') or path.startswith('/buchhaltung') }}"
+            data-bs-toggle="modal" data-bs-target="#launcher">
+        {{ ui.icon('grid') }}<span>Alle</span>
+    </button>
+</nav>
 
-        <!-- Content -->
-        <div class="container-fluid p-4">
-            {% block content %}{% endblock %}
+<!-- ─────────── Launcher: alle Bereiche ─────────── -->
+{%- macro app_tile(href, icon_name, title, sub, tone="") -%}
+<a href="{{ href }}" class="bl-app-tile">
+    <span class="bl-tile-icon {{ ('is-' ~ tone) if tone }}">{{ ui.icon(icon_name) }}</span>
+    <span><strong>{{ title }}</strong><small>{{ sub }}</small></span>
+</a>
+{%- endmacro %}
+<div class="modal fade bl-launcher" id="launcher" tabindex="-1" aria-labelledby="launcher-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title h4" id="launcher-title">Alle Bereiche</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schliessen"></button>
+            </div>
+            <div class="modal-body">
+                <div class="bl-launcher-grid">
+                    <div class="bl-launcher-group bl-tile-title">Studio</div>
+                    {{ app_tile('/checkin/terminal', 'scan', 'Kiosk', 'Check-in-Terminal') }}
+                    {{ app_tile('/checkin/present', 'activity', 'Live', 'Wer ist im Studio', 'success') }}
+                    {{ app_tile('/checkin/history', 'clock', 'Check-in-Verlauf', 'Alle Besuche') }}
+                    {{ app_tile('/members/', 'users', 'Mitglieder', 'Adresskartei') }}
+                    <div class="bl-launcher-group bl-tile-title">Abos</div>
+                    {{ app_tile('/contracts/new', 'plus', 'Abo verkaufen', 'Vertrag abschliessen', 'violet') }}
+                    {{ app_tile('/contracts/', 'contract', 'Abos', 'Laufende Verträge', 'violet') }}
+                    {{ app_tile('/contracts/types', 'layers', 'Abo-Arten', 'Tarife & Karten', 'violet') }}
+                    <div class="bl-launcher-group bl-tile-title">Finanzen</div>
+                    {{ app_tile('/invoices/', 'receipt', 'Rechnungen', 'QR-Rechnungen', 'info') }}
+                    {{ app_tile('/reports/debtors', 'wallet', 'Debitoren', 'Offene Posten', 'danger') }}
+                    {{ app_tile('/invoices/bank-import', 'bank', 'Bankimport', 'Zahlungen abgleichen', 'info') }}
+                    {{ app_tile('/tarif595/', 'check-circle', 'Tarif 595', 'Belege Krankenkasse', 'success') }}
+                    {% if is_buero %}
+                    {{ app_tile('/finanzen/tagesabschluss', 'vault', 'Tagesabschluss', 'Kasse abschliessen', 'warning') }}
+                    {{ app_tile('/finanzen/', 'calculator', 'MwSt & Finanzen', 'Umsatz & Steuern', 'warning') }}
+                    {{ app_tile('/buchhaltung/', 'layers', 'Buchhaltung', 'Journal, Bilanz, MWST', 'warning') }}
+                    {{ app_tile('/buchhaltung/abos', 'contract', 'Abo-Verbindlichkeiten', 'Vorauszahlungen 2030', 'warning') }}
+                    {{ app_tile('/buchhaltung/treuhand', 'download', 'Treuhand-Export', 'Paket für den Treuhänder', 'warning') }}
+                    {% endif %}
+                    <div class="bl-launcher-group bl-tile-title">Auswertungen</div>
+                    {{ app_tile('/reports/statistics', 'chart', 'Statistik', 'Frequenzen & Umsatz', 'success') }}
+                    {{ app_tile('/reports/performance', 'trend', 'Leistungsabrechnung', 'Leistungen je Mitglied', 'success') }}
+                    {% if is_buero %}
+                    <div class="bl-launcher-group bl-tile-title">System</div>
+                    {{ app_tile('/system/', 'settings', 'Einstellungen', 'Benutzer, Rubriken, Backup') }}
+                    {{ app_tile('/system/barcode-generator', 'barcode', 'Barcodes', 'Ausweise erzeugen') }}
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </div>
 </div>
+
+<!-- ─────────── Befehlspalette ─────────── -->
+<div class="modal bl-cmdk" id="cmdk" tabindex="-1" aria-label="Befehlspalette" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="bl-cmdk-input">
+                {{ ui.icon('search', 'bl-icon-lg text-muted') }}
+                <input type="text" id="cmdk-input" placeholder="Name, Kundennummer oder Befehl …" autocomplete="off"
+                       role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list">
+                <kbd>Esc</kbd>
+            </div>
+            <div class="bl-cmdk-list" id="cmdk-list" role="listbox"></div>
+            <div class="bl-cmdk-foot">
+                <span><kbd>↑</kbd> <kbd>↓</kbd> wählen</span>
+                <span><kbd>Enter</kbd> öffnen</span>
+                <span class="ms-auto"><kbd>/</kbd> oder <kbd>Ctrl K</kbd> öffnet die Suche</span>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="application/json" id="cmdk-data">
+{{ ([
+  {"g": "Aktionen", "t": "Abo verkaufen", "s": "Vertrag abschliessen und bezahlen", "i": "contract", "u": "/contracts/new", "k": "neu vertrag abo verkauf karte"},
+  {"g": "Aktionen", "t": "Mitglied erfassen", "s": "Neue Adresse mit Foto", "i": "user-plus", "u": "/members/new", "k": "neu mitglied kunde adresse"},
+  {"g": "Aktionen", "t": "Rechnung erstellen", "s": "Mit QR-Zahlteil", "i": "receipt", "u": "/invoices/new", "k": "neu rechnung faktura"},
+  {"g": "Aktionen", "t": "Kiosk öffnen", "s": "Check-in-Terminal im neuen Tab", "i": "scan", "u": "/checkin/terminal", "k": "terminal checkin scanner kiosk", "x": 1},
+  {"g": "Aktionen", "t": "Bankauszug importieren", "s": "Zahlungen abgleichen", "i": "bank", "u": "/invoices/bank-import", "k": "bank import zahlung camt excel"},
+  {"g": "Seiten", "t": "Heute", "i": "home", "u": "/dashboard", "k": "dashboard start uebersicht"},
+  {"g": "Seiten", "t": "Live – wer ist im Studio", "i": "activity", "u": "/checkin/present", "k": "anwesend praesenz live"},
+  {"g": "Seiten", "t": "Check-in-Verlauf", "i": "clock", "u": "/checkin/history", "k": "verlauf historie besuche"},
+  {"g": "Seiten", "t": "Mitglieder", "i": "users", "u": "/members/", "k": "adresskartei kunden"},
+  {"g": "Seiten", "t": "Abos", "i": "contract", "u": "/contracts/", "k": "abos vertraege"},
+  {"g": "Seiten", "t": "Abo-Arten", "i": "layers", "u": "/contracts/types", "k": "abo typen karten tarife"},
+  {"g": "Seiten", "t": "Rechnungen", "i": "receipt", "u": "/invoices/", "k": "rechnungen faktura"},
+  {"g": "Seiten", "t": "Debitoren", "i": "wallet", "u": "/reports/debtors", "k": "offene posten mahnung"},
+  {"g": "Finanzen", "t": "Tarif-595-Belege", "s": "Rückforderungsbelege Krankenkasse", "i": "check-circle", "u": "/tarif595/", "k": "tarif 595 krankenkasse rueckforderung beleg versicherung"},
+  {"g": "Seiten", "t": "Statistik", "i": "chart", "u": "/reports/statistics", "k": "auswertung statistik"},
+  {"g": "Seiten", "t": "Leistungsabrechnung", "i": "trend", "u": "/reports/performance", "k": "leistung abrechnung"}
+] + ([
+  {"g": "Seiten", "t": "Tagesabschluss", "i": "vault", "u": "/finanzen/tagesabschluss", "k": "kasse abschluss tag bar karte twint"},
+  {"g": "Seiten", "t": "MwSt & Finanzen", "i": "calculator", "u": "/finanzen/", "k": "mwst steuer finanzen umsatz"},
+  {"g": "Seiten", "t": "Buchhaltung", "i": "layers", "u": "/buchhaltung/", "k": "buchhaltung journal bilanz konten saldenliste fibu"},
+  {"g": "Seiten", "t": "Abo-Verbindlichkeiten", "i": "contract", "u": "/buchhaltung/abos", "k": "abo abgrenzung vorauszahlung 2030 rueckerstattung"},
+  {"g": "Seiten", "t": "MWST-Abrechnung", "i": "calculator", "u": "/buchhaltung/mwst", "k": "mwst estv ziffer vorsteuer abrechnung"},
+  {"g": "Seiten", "t": "Treuhand-Export", "i": "download", "u": "/buchhaltung/treuhand", "k": "treuhand export zip csv excel datev"},
+  {"g": "Seiten", "t": "Einstellungen", "i": "settings", "u": "/system/", "k": "system benutzer backup rubriken"},
+  {"g": "Seiten", "t": "Barcodes erzeugen", "i": "barcode", "u": "/system/barcode-generator", "k": "barcode ausweis"}
+] if is_buero else []) + [
+  {"g": "Konto", "t": "Passwort ändern", "i": "key", "u": "/system/password", "k": "passwort kennwort"},
+  {"g": "Konto", "t": "Abmelden", "i": "logout", "u": "/auth/logout", "k": "logout abmelden"}
+]) | tojson }}
+</script>
+
+<div class="bl-toasts" id="toasts" aria-live="polite"></div>
+
 {% else %}
     {% block fullpage %}{% endblock %}
 {% endif %}
 
 <script src="/static/js/bootstrap.bundle.min.js"></script>
 <script src="/static/js/app.js"></script>
+<script src="/static/js/bodyline.js"></script>
 {% block scripts %}{% endblock %}
-<script>
-// Sidebar toggle
-document.getElementById('sidebarToggle')?.addEventListener('click', function() {
-    document.getElementById('wrapper').classList.toggle('sidebar-collapsed');
-});
-
-// Update present count every 30 seconds
-function updatePresentCount() {
-    fetch('/checkin/present-count')
-        .then(r => r.json())
-        .then(d => {
-            const el = document.getElementById('present-count');
-            if (el) el.textContent = d.count;
-        }).catch(() => {});
-}
-setInterval(updatePresentCount, 30000);
-updatePresentCount();
-</script>
 </body>
 </html>

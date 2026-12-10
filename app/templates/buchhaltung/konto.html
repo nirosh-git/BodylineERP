@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set k = blatt.konto %}
+{% block title %}Konto {{ blatt.nr }} – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item"><a href="/buchhaltung/konten">Kontenplan</a></li><li class="breadcrumb-item active">{{ blatt.nr }}</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Konto ' ~ blatt.nr, eyebrow='Kontoblatt', subtitle=(k.bezeichnung if k else 'Konto ohne Kontenplan-Eintrag') ~ ' · ' ~ blatt.von.strftime('%d.%m.%Y') ~ ' – ' ~ blatt.bis.strftime('%d.%m.%Y'), eyebrow_icon='database') %}
+  <a href="/buchhaltung/journal?konto={{ blatt.nr }}&von={{ blatt.von }}&bis={{ blatt.bis }}" class="btn btn-outline-secondary">{{ ui.icon('list') }} Im Journal</a>
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+{% set aktiv = 'konten' %}{% include "buchhaltung/_nav.html" %}
+
+<form method="get" class="bl-toolbar d-print-none" aria-label="Zeitraum">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-von">Von</label><input type="date" id="f-von" name="von" value="{{ blatt.von }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-bis">Bis</label><input type="date" id="f-bis" name="bis" value="{{ blatt.bis }}" class="form-control"></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+
+<div class="bl-bento bl-stagger">
+  <div class="bl-tile p-0 span-8"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Datum</th><th>Beleg</th><th>Text</th><th>Gegenkonto</th><th class="text-end">Soll</th><th class="text-end">Haben</th><th class="text-end">Saldo</th></tr></thead>
+    <tbody>
+      <tr class="table-secondary"><td colspan="6" class="small fw-semibold">Anfangssaldo per {{ blatt.von.strftime('%d.%m.%Y') }}</td><td class="text-end tabular fw-semibold">{{ blatt.anfang | chf }}</td></tr>
+      {% for z in blatt.zeilen %}
+      <tr><td class="tabular text-nowrap">{{ z.b.datum.strftime('%d.%m.%Y') }}</td><td class="small tabular">{{ z.b.beleg_nr or '' }}</td>
+        <td class="small">{{ z.b.text }}</td>
+        <td class="tabular"><a href="/buchhaltung/konten/{{ z.gegen }}?von={{ blatt.von }}&bis={{ blatt.bis }}">{{ z.gegen }}</a></td>
+        <td class="text-end tabular">{{ (z.soll | chf) if z.soll else '' }}</td><td class="text-end tabular">{{ (z.haben | chf) if z.haben else '' }}</td>
+        <td class="text-end tabular">{{ z.saldo | chf }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="4" class="fw-semibold">Total / Endsaldo (Soll − Haben)</td><td class="text-end tabular fw-semibold">{{ blatt.total_soll | chf }}</td><td class="text-end tabular fw-semibold">{{ blatt.total_haben | chf }}</td><td class="text-end tabular fw-bold">{{ blatt.ende | chf }}</td></tr></tfoot>
+  </table></div></div>
+
+  {% if k %}
+  <section class="bl-tile span-4" aria-labelledby="ke-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="ke-title">Konto bearbeiten</h2></div>
+    <form method="post" action="/buchhaltung/konten/{{ k.id }}/bearbeiten" class="row g-3">
+      <div class="col-12"><label class="form-label" for="e-bez">Bezeichnung</label><input class="form-control" id="e-bez" name="bezeichnung" value="{{ k.bezeichnung }}" maxlength="200" required></div>
+      <div class="col-12"><label class="form-label" for="e-typ">Typ</label>
+        <select class="form-select" id="e-typ" name="typ">{% for t, l in typen.items() %}<option value="{{ t }}" {{ 'selected' if t == k.typ }}>{{ l }}</option>{% endfor %}</select>
+        <div class="form-text">Nummer und Typ eines bebuchten Kontos bleiben fest.</div></div>
+      <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="e-mw" name="mwst_relevant" value="1" {{ 'checked' if k.mwst_relevant }}><label class="form-check-label" for="e-mw">MWST-relevant</label></div></div>
+      <div class="col-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="e-ak" name="aktiv" value="1" {{ 'checked' if k.aktiv }}><label class="form-check-label" for="e-ak">aktiv</label></div></div>
+      <div class="col-12 d-flex justify-content-end"><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

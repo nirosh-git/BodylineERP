@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Abo-Verbindlichkeiten – Buchhaltung – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/buchhaltung/">Buchhaltung</a></li><li class="breadcrumb-item active">Abo-Verbindlichkeiten</li>{% endblock %}
+{% block content %}
+{% call ui.page_head('Abo-Verbindlichkeiten', eyebrow='Buchhaltung', subtitle='Im Voraus bezahlte Abos per ' ~ stichtag.strftime('%d.%m.%Y') ~ ' · Konto ' ~ a.konto, eyebrow_icon='contract') %}
+  <a href="/buchhaltung/abos.csv?stichtag={{ stichtag }}" class="btn btn-outline-secondary">{{ ui.icon('download') }} CSV</a>
+  <button type="button" class="btn btn-outline-secondary" onclick="window.print()">{{ ui.icon('printer') }} Drucken</button>
+{% endcall %}
+{% set aktiv = 'abos' %}{% include "buchhaltung/_nav.html" %}
+
+<form method="get" class="bl-toolbar d-print-none" aria-label="Stichtag">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-st">Stand per</label><input type="date" id="f-st" name="stichtag" value="{{ stichtag }}" class="form-control"></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Anzeigen</button>
+</form>
+
+<div class="bl-bento bl-stagger">
+  <div class="bl-tile span-3">{{ ui.stat(a.saldo_konto | chf(false), 'Saldo Konto ' ~ a.konto, 'bank', 'warning', 'CHF') }}<div class="small text-muted mt-2">laut Journal per Stichtag</div></div>
+  <div class="bl-tile span-3">{{ ui.stat(a.summe_journal | chf(false), 'Summe je Vertrag (Journal)', 'contract', 'info', 'CHF') }}<div class="small text-muted mt-2">Auflösung bis Monatsende gebucht</div></div>
+  <div class="bl-tile span-3">{{ ui.stat(a.summe_exakt | chf(false), 'Offen taggenau', 'calendar', 'violet', 'CHF') }}<div class="small text-muted mt-2">Schuld exakt per {{ stichtag.strftime('%d.%m.%Y') }}</div></div>
+  <div class="bl-tile span-3">
+    {% if a.differenz|abs < 0.005 %}{{ ui.stat('OK', 'Abstimmung Konto = Verträge', 'check-circle', 'success') }}
+    {% else %}{{ ui.stat(a.differenz | chf(false), 'Abstimmungsdifferenz', 'alert', 'danger', 'CHF') }}{% endif %}
+    {% if a.uebrige|abs >= 0.005 %}<div class="small text-muted mt-2">inkl. {{ a.uebrige | chf }} manuelle Buchungen auf {{ a.konto }}</div>{% endif %}
+  </div>
+</div>
+
+<div class="bl-tile p-0 mt-3">
+  {% if a.zeilen %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Vertrag</th><th>Mitglied</th><th>Vertragsart</th><th>Laufzeit</th><th>Methode</th><th class="text-end">Fakturiert netto</th><th class="text-end">Aufgelöst</th><th class="text-end">Offen taggenau</th><th class="text-end">Offen Journal</th><th class="d-print-none"></th></tr></thead>
+    <tbody>
+    {% for z in a.zeilen %}{% set v = z.v %}
+    <tr>
+      <td class="tabular">#{{ v.id }}{% if v.vorzeitig %} <span class="badge bg-warning">vorzeitig beendet</span>{% endif %}</td>
+      <td>{% if z.member %}<a href="/members/{{ z.member.id }}">{{ z.member.display_name }}</a>{% endif %}</td>
+      <td class="small">{{ z.typ.name if z.typ }}</td>
+      <td class="small tabular text-nowrap">{{ v.start.strftime('%d.%m.%Y') }} – {{ v.ende.strftime('%d.%m.%Y') if v.ende else 'offen' }}{% if v.pause %}<div class="text-muted">Pause {{ v.pause[0].strftime('%d.%m.') }}–{{ v.pause[1].strftime('%d.%m.%Y') }}</div>{% endif %}</td>
+      <td class="small">{{ methoden.get(v.methode, v.methode) }}{% if z.eintritte is not none %}<div class="text-muted">{{ z.eintritte }} / {{ v.punkte }} Eintritte</div>{% endif %}</td>
+      <td class="text-end tabular">{{ z.fakturiert | chf }}</td>
+      <td class="text-end tabular">{{ z.aufgeloest | chf }}<div class="small text-muted">{{ '%.0f' % (z.anteil * 100) }} %</div></td>
+      <td class="text-end tabular fw-semibold">{{ z.offen_exakt | chf }}</td>
+      <td class="text-end tabular">{{ z.offen_journal | chf }}</td>
+      <td class="text-end d-print-none">{% if z.offen_exakt > 0 %}
+        <button type="button" class="bl-icon-btn" data-bs-toggle="collapse" data-bs-target="#re-{{ v.id }}" aria-label="Rückerstattung erfassen" title="Rückerstattung / vorzeitig beenden">{{ ui.icon('wallet') }}</button>{% endif %}</td>
+    </tr>
+    {% if z.offen_exakt > 0 %}
+    <tr class="collapse d-print-none" id="re-{{ v.id }}"><td colspan="10">
+      <form method="post" action="/buchhaltung/abos/{{ v.id }}/rueckerstattung" class="row g-2 align-items-end">
+        <div class="col-md-2"><label class="form-label small" for="rb-{{ v.id }}">Betrag brutto CHF</label><input class="form-control form-control-sm" id="rb-{{ v.id }}" name="betrag" inputmode="decimal" required></div>
+        <div class="col-md-2"><label class="form-label small" for="rd-{{ v.id }}">Datum</label><input type="date" class="form-control form-control-sm" id="rd-{{ v.id }}" name="datum" value="{{ stichtag }}" required></div>
+        <div class="col-md-2"><label class="form-label small" for="rz-{{ v.id }}">Auszahlung</label>
+          <select class="form-select form-select-sm" id="rz-{{ v.id }}" name="zahlungsart"><option value="bar">Bar</option><option value="bank">Bank</option><option value="twint">TWINT</option><option value="karte">Karte</option></select></div>
+        <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" id="rv-{{ v.id }}" name="beenden" value="1" checked><label class="form-check-label small" for="rv-{{ v.id }}">Vertrag auf dieses Datum beenden</label></div></div>
+        <div class="col-md-3 d-flex justify-content-end"><button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Gutschrift und Rückzahlung erfassen?');">Rückerstattung buchen</button></div>
+        <div class="col-12 small text-muted">Offen taggenau netto {{ z.offen_exakt | chf }} (zuzüglich MWST). Erzeugt eine Gutschrift (Rechnung mit Minusbetrag) und die Rückzahlung: {{ a.konto }} an Kasse/Bank mit MWST-Korrektur. Ohne Rückerstattung wird der Rest am Vertragsende als Ertrag aufgelöst.</div>
+      </form></td></tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="7" class="fw-bold">Total</td><td class="text-end tabular fw-bold">{{ a.summe_exakt | chf }}</td><td class="text-end tabular fw-bold">{{ a.summe_journal | chf }}</td><td></td></tr></tfoot>
+  </table></div>
+  {% else %}{{ ui.empty('Keine Abo-Verbindlichkeiten', 'Es gibt keine Abo-Rechnungen mit offener Leistung.', 'contract') }}{% endif %}
+</div>
+<div class="alert alert-info small mt-3">{{ ui.icon('info') }}
+  <div>Abo-Rechnungen buchen netto auf {{ a.konto }} (Schuld gegenüber dem Mitglied), die MWST sofort auf 2200. Der Ertrag wird taggenau über die Laufzeit aufgelöst und je abgeschlossenen Monat gebucht (Monatsende bzw. Vertragsende); der laufende Monat erscheint hier taggenau («Offen taggenau»), gebucht wird er am Monatsende. Pausen verschieben den Ertrag. Mehrfachkarten werden nach Eintritten aufgelöst, der Rest bei Ablauf; hat das Mitglied gleichzeitig einen weiteren Vertrag, lassen sich Eintritte nicht zuordnen und es gilt pro rata (Tage-Fallback). Am Jahresende entspricht der Saldo den passiven Rechnungsabgrenzungen.</div></div>
+{% endblock %}

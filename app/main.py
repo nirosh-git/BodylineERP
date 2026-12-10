@@ -12,7 +12,7 @@ import sys
 from app.database import engine, Base, get_db
 from app.models import *  # noqa: F401 - import all models for table creation
 from app.auth import get_current_user_optional
-from app.routers import auth, members, contracts, articles, checkin, invoices, reports, system, pos
+from app.routers import auth, members, contracts, checkin, invoices, reports, system, finanzen, tarif595, buchhaltung
 
 
 def _get_base_dir():
@@ -66,6 +66,13 @@ async def lifespan(app: FastAPI):
     _db = _Session()
     try:
         run_migrations(_db)
+        try:
+            from app.services.buchhaltung import ensure_setup
+            ensure_setup(_db)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Buchhaltung-Setup fehlgeschlagen")
+            _db.rollback()
     finally:
         _db.close()
 
@@ -133,12 +140,13 @@ templates = get_templates()
 app.include_router(auth.router)
 app.include_router(members.router)
 app.include_router(contracts.router)
-app.include_router(articles.router)
 app.include_router(checkin.router)
 app.include_router(invoices.router)
 app.include_router(reports.router)
 app.include_router(system.router)
-app.include_router(pos.router)
+app.include_router(finanzen.router)
+app.include_router(tarif595.router)
+app.include_router(buchhaltung.router)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -190,7 +198,53 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
         CheckIn.checkin_time.desc()
     ).limit(10).all()
 
+    # ── Zusätzliche Live-Daten für "Heute" ──
+    from datetime import datetime as _dt
+    from app.models.invoice import Payment
+
+    present_list = db.query(CheckIn).filter(
+        CheckIn.checkout_time.is_(None)
+    ).order_by(CheckIn.checkin_time.desc()).all()
+
+    # Check-ins pro Stunde heute (06–22 Uhr) für das Balkendiagramm
+    todays = db.query(CheckIn.checkin_time).filter(
+        func.date(CheckIn.checkin_time) == today.isoformat()
+    ).all()
+    hours = list(range(6, 23))
+    per_hour = {h: 0 for h in hours}
+    for (ts,) in todays:
+        if ts and ts.hour in per_hour:
+            per_hour[ts.hour] += 1
+    hourly = [{"h": h, "n": per_hour[h]} for h in hours]
+    hourly_max = max([x["n"] for x in hourly] + [1])
+
+    payments_today = db.query(Payment).filter(Payment.date == today).all()
+    revenue_today = sum((pm.amount or 0.0) for pm in payments_today)
+
+    birthdays = [
+        m for m in db.query(Member).filter(Member.is_active == True, Member.geburtsdatum.isnot(None)).all()
+        if m.geburtsdatum.month == today.month and m.geburtsdatum.day == today.day
+    ]
+
+    month_start = today.replace(day=1)
+    new_members_month = db.query(Member).filter(
+        Member.is_active == True, func.date(Member.created_at) >= month_start.isoformat()
+    ).count()
+
+    hour_now = _dt.now().hour
+    greeting = "Guten Morgen" if hour_now < 11 else ("Guten Tag" if hour_now < 17 else "Guten Abend")
+
     return templates.TemplateResponse("dashboard.html", {
+        "present_list": present_list,
+        "hourly": hourly,
+        "hourly_max": hourly_max,
+        "hour_now": hour_now,
+        "revenue_today": revenue_today,
+        "payments_today": len(payments_today),
+        "birthdays": birthdays,
+        "new_members_month": new_members_month,
+        "greeting": greeting,
+        "now": _dt.now(),
         "request": request,
         "current_user": user,
         "total_members": total_members,

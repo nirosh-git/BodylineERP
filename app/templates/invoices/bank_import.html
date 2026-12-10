@@ -1,122 +1,124 @@
 {% extends "base.html" %}
-{% block title %}Bankauszug Import – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}Bankauszug importieren – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/invoices/" class="text-decoration-none">Rechnungen</a></li>
-<li class="breadcrumb-item active">Bankauszug Import</li>
+<li class="breadcrumb-item"><a href="/invoices/">Rechnungen</a></li>
+<li class="breadcrumb-item active">Bankauszug importieren</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Bankauszug Import</h2>
-    <a href="/invoices/" class="btn btn-outline-secondary">Zurück</a>
-</div>
+{% set open_total = open_invoices | sum(attribute='open_amount') %}
+{% call ui.page_head('Bankauszug importieren', eyebrow='Finanzen', eyebrow_icon='bank',
+                     subtitle='Zahlungseingänge automatisch mit offenen Rechnungen abgleichen') %}
+  <a href="/invoices/" class="btn btn-outline-secondary">{{ ui.icon('arrow-left') }} Zurück</a>
+{% endcall %}
 
 {% if error %}
-<div class="alert alert-danger">
-    <strong>Fehler:</strong> {{ error }}
+<div class="alert alert-danger d-flex gap-2" role="alert">
+  {{ ui.icon('alert') }}
+  <div><strong>Fehler:</strong> {{ error }}</div>
 </div>
 {% endif %}
 
-<div class="row g-4">
-    <!-- Upload-Bereich -->
-    <div class="col-lg-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-primary text-white">
-                <h5 class="mb-0">Excel/CSV hochladen</h5>
-            </div>
-            <div class="card-body">
-                <form method="POST" action="/invoices/bank-import" enctype="multipart/form-data">
-                    <div class="mb-4">
-                        <label class="form-label fw-semibold">Bankauszug-Datei</label>
-                        <input type="file" name="file" class="form-control form-control-lg"
-                               accept=".xlsx,.xls,.csv" required>
-                        <div class="form-text mt-2">
-                            Unterstützte Formate: <strong>Excel (.xlsx)</strong> oder <strong>CSV (.csv)</strong>
-                        </div>
-                    </div>
+<div class="bl-bento bl-stagger">
 
-                    <div class="alert alert-info">
-                        <strong>Hinweis:</strong> Die Datei muss mindestens folgende Spalten enthalten:
-                        <ul class="mb-0 mt-1">
-                            <li><strong>Datum</strong> (Buchungsdatum, Valuta, etc.)</li>
-                            <li><strong>Betrag</strong> (Gutschrift, Credit, etc.)</li>
-                            <li><strong>Referenz</strong> (Referenznummer, Mitteilung, etc.) – optional aber empfohlen</li>
-                        </ul>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary btn-lg w-100">
-                        Bankauszug verarbeiten
-                    </button>
-                </form>
-            </div>
-        </div>
-
-        <div class="card border-0 shadow-sm mt-4">
-            <div class="card-header bg-white">
-                <h6 class="mb-0">So funktioniert der Abgleich</h6>
-            </div>
-            <div class="card-body">
-                <ol class="mb-0">
-                    <li class="mb-2">Bankauszug als Excel oder CSV hochladen</li>
-                    <li class="mb-2">System erkennt automatisch Spalten (Datum, Betrag, Referenz)</li>
-                    <li class="mb-2">Zahlungen werden mit offenen Rechnungen abgeglichen:
-                        <ul>
-                            <li>Per Rechnungsnummer in der Referenz</li>
-                            <li>Per exaktem Betrag (wenn eindeutig)</li>
-                            <li>Per Mitgliedername</li>
-                        </ul>
-                    </li>
-                    <li>Gefundene Zuordnungen werden automatisch verbucht</li>
-                </ol>
-            </div>
-        </div>
+  {# ── Upload ── #}
+  <section class="bl-tile is-hero span-6" aria-labelledby="up-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="up-title">Excel / CSV hochladen</h2>
+      <span class="bl-tile-icon">{{ ui.icon('upload') }}</span>
     </div>
+    <form method="POST" action="/invoices/bank-import" enctype="multipart/form-data">
+      <div class="mb-4">
+        <label class="form-label" for="bank-file">Bankauszug-Datei</label>
+        <input type="file" name="file" id="bank-file" class="form-control form-control-lg"
+               accept=".xlsx,.xls,.csv" required>
+        <div class="form-text mt-2">Unterstützte Formate: <strong>Excel (.xlsx)</strong> oder <strong>CSV (.csv)</strong></div>
+      </div>
 
-    <!-- Offene Rechnungen -->
-    <div class="col-lg-6">
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-warning text-dark d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">Offene Rechnungen</h5>
-                <span class="badge bg-dark">{{ open_invoices|length }}</span>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive" style="max-height:500px; overflow-y:auto;">
-                    <table class="table table-sm table-hover align-middle mb-0">
-                        <thead class="table-light sticky-top">
-                            <tr>
-                                <th>Nr</th>
-                                <th>Mitglied</th>
-                                <th>Fällig</th>
-                                <th class="text-end">Offen CHF</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for inv in open_invoices %}
-                            <tr>
-                                <td>
-                                    <a href="/invoices/{{ inv.id }}" class="text-decoration-none">{{ inv.invoice_nr }}</a>
-                                </td>
-                                <td class="small">{{ inv.member.full_name if inv.member else '—' }}</td>
-                                <td class="small {% if inv.due_date and inv.due_date < today %}text-danger fw-bold{% endif %}">
-                                    {{ inv.due_date.strftime('%d.%m.%Y') if inv.due_date else '—' }}
-                                </td>
-                                <td class="text-end fw-bold text-danger">{{ "%.2f"|format(inv.open_amount) }}</td>
-                            </tr>
-                            {% else %}
-                            <tr>
-                                <td colspan="4" class="text-center text-muted py-4">Keine offenen Rechnungen</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            {% if open_invoices %}
-            <div class="card-footer bg-white text-end">
-                <strong>Total offen: CHF {{ "%.2f"|format(open_invoices|sum(attribute='open_amount')) }}</strong>
-            </div>
-            {% endif %}
+      <div class="alert alert-info d-flex gap-2">
+        {{ ui.icon('info') }}
+        <div>
+          Die Datei braucht mindestens diese Spalten:
+          <ul class="mb-0 mt-1">
+            <li><strong>Datum</strong> (Buchungsdatum, Valuta usw.)</li>
+            <li><strong>Betrag</strong> (Gutschrift, Credit usw.)</li>
+            <li><strong>Referenz</strong> (Referenznummer, Mitteilung usw.) – optional, aber empfohlen</li>
+          </ul>
         </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-lg w-100">
+        {{ ui.icon('refresh') }} Bankauszug verarbeiten
+      </button>
+    </form>
+  </section>
+
+  {# ── Offene Rechnungen ── #}
+  <section class="bl-tile span-6 row-2 p-0 d-flex flex-column" aria-labelledby="open-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2">
+      <h2 class="bl-tile-title" id="open-title">Offene Rechnungen</h2>
+      <span class="badge bg-warning">{{ open_invoices | length }}</span>
     </div>
+    <div class="table-responsive flex-grow-1" style="max-height: 560px; overflow-y: auto;">
+      <table class="table table-sm table-hover align-middle">
+        <thead>
+          <tr>
+            <th class="ps-4">Nr.</th>
+            <th>Mitglied</th>
+            <th>Fällig</th>
+            <th class="text-end pe-4">Offen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in open_invoices %}
+          {% set overdue = inv.due_date and inv.due_date < today %}
+          <tr>
+            <td class="ps-4"><a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a></td>
+            <td>
+              {% if inv.member %}
+              <span class="bl-person">{{ ui.avatar(inv.member, 'sm') }}<span class="bl-person-name small">{{ inv.member.full_name }}</span></span>
+              {% else %}<span class="text-muted">–</span>{% endif %}
+            </td>
+            <td class="tabular small {{ 'text-danger fw-semibold' if overdue }}">
+              {{ inv.due_date.strftime('%d.%m.%Y') if inv.due_date else '–' }}
+            </td>
+            <td class="text-end tabular fw-semibold text-danger pe-4">{{ inv.open_amount | chf }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="4">{{ ui.empty('Alles beglichen', 'Keine offenen Rechnungen.', 'check-circle') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if open_invoices %}
+    <div class="d-flex justify-content-between align-items-baseline px-4 py-3 border-top">
+      <span class="text-muted">Total offen</span>
+      <span class="display-font fs-4 tabular">{{ open_total | chf }}</span>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ── So funktioniert der Abgleich ── #}
+  <section class="bl-tile span-6" aria-labelledby="how-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="how-title">So funktioniert der Abgleich</h2>
+      <span class="bl-tile-icon is-info">{{ ui.icon('list') }}</span>
+    </div>
+    <ol class="bl-feed">
+      <li><span class="bl-tile-icon">1</span><span>Bankauszug als Excel oder CSV hochladen</span></li>
+      <li><span class="bl-tile-icon">2</span><span>Spalten (Datum, Betrag, Referenz) werden automatisch erkannt</span></li>
+      <li>
+        <span class="bl-tile-icon">3</span>
+        <span>Zahlungen werden mit offenen Rechnungen abgeglichen:
+          <span class="d-block small text-muted mt-1">per Rechnungsnummer in der Referenz · per exaktem Betrag (wenn eindeutig) · per Mitgliedername</span>
+        </span>
+      </li>
+      <li><span class="bl-tile-icon is-success">{{ ui.icon('check', 'bl-icon-sm') }}</span><span>Gefundene Zuordnungen werden automatisch verbucht</span></li>
+    </ol>
+  </section>
+
 </div>
 {% endblock %}

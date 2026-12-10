@@ -139,7 +139,7 @@ def generate_invoice_pdf(invoice) -> str:
         qty = item.get("quantity", 1)
         price = item.get("unit_price", 0)
         vat = item.get("vat_rate", MWST_NORMAL)
-        total = qty * price * (1 + vat / 100)
+        total = invoice.line_gross(item)
         item_rows.append([
             item.get("description", ""),
             f"{qty:.0f}",
@@ -195,6 +195,40 @@ def generate_invoice_pdf(invoice) -> str:
     # Payment details
     story.append(HRFlowable(width="100%", thickness=1, color=HexColor("#dee2e6")))
     story.append(Spacer(1, 3 * mm))
+    fully_paid = (invoice.total or 0) > 0 and round(invoice.open_amount, 2) <= 0
+    if fully_paid:
+        # Bezahlt: Quittungsvermerk statt Zahlungsaufforderung, kein QR-Zahlteil
+        from app.models.invoice import PAYMENT_METHODS
+        pays = sorted(invoice.payments or [], key=lambda p: (p.date, p.id or 0))
+        paid_txt = "BEZAHLT"
+        if pays:
+            methods = []
+            for p in pays:
+                lbl = PAYMENT_METHODS.get(p.payment_method or "bank", p.payment_method)
+                if lbl not in methods:
+                    methods.append(lbl)
+            paid_txt += f" am {pays[-1].date.strftime('%d.%m.%Y')} ({', '.join(methods)})"
+        paid_style = ParagraphStyle(
+            "Paid", parent=styles["Normal"],
+            fontSize=14, fontName="Helvetica-Bold",
+            textColor=HexColor("#1e8449"), leading=18,
+        )
+        stamp = Table([[Paragraph(paid_txt, paid_style)]], colWidths=[170 * mm])
+        stamp.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 1.5, HexColor("#1e8449")),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ]))
+        story.append(stamp)
+        story.append(Spacer(1, 3 * mm))
+        story.append(Paragraph(
+            f"Besten Dank für Ihre Zahlung. Dieser Beleg gilt als Quittung. {COMPANY_NAME}",
+            small_style
+        ))
+        doc.build(story)
+        return filepath
+
     due_txt = f"bis {invoice.due_date.strftime('%d.%m.%Y')}" if invoice.due_date else "innert 30 Tagen"
     if COMPANY_IBAN:
         story.append(Paragraph(
@@ -223,144 +257,615 @@ def generate_invoice_pdf(invoice) -> str:
     return filepath
 
 
-def generate_member_card(member) -> str:
-    """Generate a credit-card format PDF (85.6mm x 54mm) with front and back side."""
-    from reportlab.lib.units import mm
-    from reportlab.lib.colors import HexColor, white, black
-    from reportlab.pdfgen import canvas as pdfcanvas
-    from reportlab.lib.utils import ImageReader
+# ---------------------------------------------------------------------------
+# Mitgliederausweis (Kreditkartenformat ID-1, Falzvorlage auf A4)
+# ---------------------------------------------------------------------------
 
-    CARD_W = 85.6 * mm   # ~243 pt
-    CARD_H = 54 * mm     # ~153 pt
-    PAGE_W = CARD_W
-    PAGE_H = CARD_H * 2 + 10 * mm  # front + gap + back
+_CARD_BG = "#14171C"
+_CARD_BG_DEEP = "#0B0D10"
+_CARD_LINE = "#262B33"
+_CARD_TEXT = "#F3F5F8"
+_CARD_MUTED = "#9AA3B2"
+_IGNITE = "#FF6B1A"
+_IGNITE_LIGHT = "#FF8A47"
+_IGNITE_DARK = "#EA580C"
 
-    filename = f"ausweis_{member.id}.pdf"
-    filepath = os.path.join(PDF_DIR, filename)
+# Pulslinie des Logos (viewBox 40x40, SVG-Koordinaten, y nach unten)
+_PULSE_POINTS = [(7, 21.5), (13.2, 21.5), (16.3, 13), (21.7, 30),
+                 (25.3, 18.5), (27, 21.5), (33, 21.5)]
 
-    c = pdfcanvas.Canvas(filepath, pagesize=(PAGE_W, PAGE_H))
 
-    primary = HexColor("#1a1a2e")
-    accent = HexColor("#e94560")
-    light_bg = HexColor("#f0f0f0")
+def _card_fit_size(text, font, max_size, min_size, width, char_space=0.0):
+    """Grösste Schriftgrösse (max..min), bei der `text` in `width` passt."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    size = max_size
+    while size > min_size:
+        w = stringWidth(text, font, size) + char_space * max(len(text) - 1, 0)
+        if w <= width:
+            break
+        size -= 0.25
+    return size
 
-    # ---- FRONT SIDE (top, y = CARD_H + gap to PAGE_H) ----
-    front_y = CARD_H + 10 * mm  # bottom of front card area
 
-    # Background
-    c.setFillColor(primary)
-    c.rect(0, front_y, CARD_W, CARD_H, fill=1, stroke=0)
+def _card_width(text, font, size, char_space=0.0):
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    return stringWidth(text, font, size) + char_space * max(len(text) - 1, 0)
 
-    # Accent stripe at top
-    c.setFillColor(accent)
-    c.rect(0, front_y + CARD_H - 8 * mm, CARD_W, 8 * mm, fill=1, stroke=0)
 
-    # "BODYLINE" text in stripe
-    c.setFillColor(white)
-    c.setFont("Helvetica-Bold", 10)
-    c.drawString(4 * mm, front_y + CARD_H - 6 * mm, "BODYLINE")
+def _card_clip(text, font, size, width, char_space=0.0):
+    """Text bei Bedarf mit Auslassungspunkten auf `width` kürzen."""
+    if _card_width(text, font, size, char_space) <= width:
+        return text
+    while text and _card_width(text + "…", font, size, char_space) > width:
+        text = text[:-1]
+    return text.rstrip(" -") + "…"
 
-    c.setFont("Helvetica", 6)
-    c.drawRightString(CARD_W - 4 * mm, front_y + CARD_H - 6 * mm, "Fitness Center")
 
-    # Photo (round crop via PIL)
-    photo_x = 5 * mm
-    photo_y = front_y + 8 * mm
-    photo_size = 30 * mm
+def _card_text(c, x, y, text, font, size, color, char_space=0.0, align="left"):
+    """Text mit optionaler Sperrung zeichnen (align: left/center/right)."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.lib.colors import HexColor
+    w = stringWidth(text, font, size) + char_space * max(len(text) - 1, 0)
+    if align == "center":
+        x -= w / 2
+    elif align == "right":
+        x -= w
+    t = c.beginText(x, y)
+    t.setFont(font, size)
+    t.setCharSpace(char_space)
+    t.setFillColor(HexColor(color) if isinstance(color, str) else color)
+    t.textOut(text)
+    c.drawText(t)
+    return w
 
-    if member.photo_path:
-        photo_full = os.path.join(_get_user_dir(), member.photo_path)
-        if os.path.exists(photo_full):
-            try:
-                from PIL import Image as PILImage
-                img = PILImage.open(photo_full).convert("RGBA")
-                img = img.resize((120, 120), PILImage.LANCZOS)
 
-                # Circular mask
-                mask = PILImage.new("L", img.size, 0)
-                from PIL import ImageDraw
-                draw = ImageDraw.Draw(mask)
-                draw.ellipse((0, 0, 120, 120), fill=255)
-                img.putalpha(mask)
-
-                buf = io.BytesIO()
-                img.save(buf, format="PNG")
-                buf.seek(0)
-                reader = ImageReader(buf)
-                c.drawImage(reader, photo_x, photo_y, width=photo_size, height=photo_size, mask="auto")
-            except Exception:
-                # fallback: grey circle placeholder
-                c.setFillColor(HexColor("#444466"))
-                c.circle(photo_x + photo_size / 2, photo_y + photo_size / 2, photo_size / 2, fill=1, stroke=0)
+def _card_logo(c, x, y, size):
+    """Bildmarke (abgerundetes Ignite-Quadrat mit Pulslinie), unten links bei x/y."""
+    from reportlab.lib.colors import HexColor
+    s = size / 40.0
+    c.saveState()
+    p = c.beginPath()
+    p.roundRect(x, y, size, size, 11 * s)
+    c.clipPath(p, stroke=0, fill=0)
+    # Verlauf wie im SVG: oben links hell -> unten rechts dunkel
+    c.linearGradient(x, y + size, x + size, y,
+                     (HexColor(_IGNITE_LIGHT), HexColor(_IGNITE_DARK)), extend=True)
+    c.restoreState()
+    c.saveState()
+    c.setStrokeColor(HexColor(_CARD_BG_DEEP))
+    c.setLineWidth(3.2 * s)
+    c.setLineCap(1)
+    c.setLineJoin(1)
+    p = c.beginPath()
+    for i, (px, py) in enumerate(_PULSE_POINTS):
+        X, Y = x + px * s, y + size - py * s
+        if i == 0:
+            p.moveTo(X, Y)
         else:
-            c.setFillColor(HexColor("#444466"))
-            c.circle(photo_x + photo_size / 2, photo_y + photo_size / 2, photo_size / 2, fill=1, stroke=0)
+            p.lineTo(X, Y)
+    c.drawPath(p, stroke=1, fill=0)
+    c.restoreState()
+
+
+def _card_pulse(c, x, y, w, h, color, width, alpha=1.0):
+    """Pulslinie (wie im Logo) gestreckt auf das Rechteck x/y/w/h zeichnen."""
+    from reportlab.lib.colors import HexColor
+    c.saveState()
+    c.setStrokeColor(HexColor(color))
+    c.setStrokeAlpha(alpha)
+    c.setLineWidth(width)
+    c.setLineCap(1)
+    c.setLineJoin(1)
+    p = c.beginPath()
+    pts = [(0, 21.5)] + _PULSE_POINTS + [(40, 21.5)]
+    for i, (px, py) in enumerate(pts):
+        X = x + px / 40.0 * w
+        Y = y + h - (py - 13) / 17.0 * h
+        if i == 0:
+            p.moveTo(X, Y)
+        else:
+            p.lineTo(X, Y)
+    c.drawPath(p, stroke=1, fill=0)
+    c.restoreState()
+
+
+def _card_scissors(c, x, y, size, color):
+    """Kleine Schere als Vektorgrafik (links Griffe, rechts Klingen), Mitte links bei x/y."""
+    c.saveState()
+    c.setStrokeColor(color)
+    c.setFillColor(color)
+    c.setLineWidth(size * 0.09)
+    c.setLineCap(1)
+    r = size * 0.17
+    c.circle(x + r, y + size * 0.22, r, stroke=1, fill=0)
+    c.circle(x + r, y - size * 0.22, r, stroke=1, fill=0)
+    # Klingen kreuzen sich und laufen nach rechts spitz zu
+    for sgn in (1, -1):
+        p = c.beginPath()
+        p.moveTo(x + 2 * r * 0.85, y + sgn * size * 0.16)
+        p.lineTo(x + size, y - sgn * size * 0.10)
+        p.lineTo(x + size * 0.96, y - sgn * size * 0.02)
+        p.close()
+        c.drawPath(p, stroke=1, fill=1)
+    c.restoreState()
+
+
+def _card_photo_reader(member, aspect=1.0):
+    """Mitgliederfoto als ImageReader (zugeschnitten auf Breite/Höhe = aspect) oder None."""
+    from reportlab.lib.utils import ImageReader
+    rel = getattr(member, "photo_path", None)
+    if not rel:
+        return None
+    candidates = [os.path.join(_get_user_dir(), rel)]
+    # Fallback: konfigurierter Upload-Ordner (BODYLINE_UPLOADS_DIR)
+    rel_norm = rel.replace("\\", "/")
+    if rel_norm.startswith("uploads/"):
+        candidates.append(os.path.join(_cfg.UPLOADS_DIR, *rel_norm[len("uploads/"):].split("/")))
+    for path in candidates:
+        if not os.path.exists(path):
+            continue
+        try:
+            from PIL import Image as PILImage, ImageOps
+            img = PILImage.open(path)
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA", "P"):
+                img = img.convert("RGBA")
+                bg = PILImage.new("RGB", img.size, (20, 23, 28))
+                bg.paste(img, mask=img.split()[-1])
+                img = bg
+            img = img.convert("RGB")
+            # Schwarze Balken (Letterbox der Webcam-Aufnahme) wegschneiden
+            bbox = img.convert("L").point(lambda v: 255 if v > 18 else 0).getbbox()
+            if bbox and (bbox[2] - bbox[0]) > img.width * 0.4 and \
+                    (bbox[3] - bbox[1]) > img.height * 0.4:
+                img = img.crop(bbox)
+            # Auf Zielformat zuschneiden, Ausschnitt leicht nach oben (Gesicht)
+            w, h = img.size
+            if w / h > aspect:
+                cw, ch = int(h * aspect), h
+            else:
+                cw, ch = w, int(w / aspect)
+            left = (w - cw) // 2
+            top = max(0, min(h - ch, (h - ch) // 2 - ch // 12))
+            img = img.crop((left, top, left + cw, top + ch))
+            img = img.resize((420, int(420 / aspect)), PILImage.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=92)
+            buf.seek(0)
+            return ImageReader(buf)
+        except Exception:
+            return None
+    return None
+
+
+def _card_front(c, x0, y0, W, H, member, kundennummer):
+    """Vorderseite: Logo, Foto, Name, Mitglied seit, Kundennummer."""
+    from reportlab.lib.units import mm
+    from reportlab.lib.colors import HexColor
+
+    SAFE = 3.5 * mm
+    top = y0 + H
+
+    # Akzent: diagonale Ignite-Streifen rechts unten, dazu feine Pulslinie
+    c.saveState()
+    c.setFillColor(HexColor(_IGNITE))
+    for i, (off, wid, a) in enumerate([(0, 9 * mm, 0.16), (11 * mm, 2.2 * mm, 0.30),
+                                        (15 * mm, 0.9 * mm, 0.45)]):
+        c.setFillAlpha(a)
+        bx = x0 + W - 26 * mm + off
+        p = c.beginPath()
+        p.moveTo(bx, y0 - 1)
+        p.lineTo(bx + wid, y0 - 1)
+        p.lineTo(bx + wid + 30 * mm, y0 + H + 1)
+        p.lineTo(bx + 30 * mm, y0 + H + 1)
+        p.close()
+        c.drawPath(p, stroke=0, fill=1)
+    c.restoreState()
+
+    # Kopf: Bildmarke + Wortmarke
+    logo = 8.5 * mm
+    _card_logo(c, x0 + SAFE, top - SAFE - logo, logo)
+    tx = x0 + SAFE + logo + 2.2 * mm
+    _card_text(c, tx, top - SAFE - 4.6 * mm, "BODYLINE", "Helvetica-Bold", 11.5,
+               _CARD_TEXT, char_space=1.1)
+    _card_text(c, tx, top - SAFE - logo + 0.6 * mm, "FITNESS STUDIO", "Helvetica", 5.2,
+               _CARD_MUTED, char_space=1.3)
+    _card_text(c, x0 + W - SAFE, top - SAFE - 3.0 * mm, "MITGLIEDERAUSWEIS",
+               "Helvetica-Bold", 4.6, _IGNITE, char_space=0.9, align="right")
+
+    # Foto (abgerundetes Hochformat mit Ignite-Ring) bzw. Initialen
+    pw, ph = 25 * mm, 30 * mm
+    px = x0 + SAFE
+    py = y0 + SAFE
+    radius = 3.2 * mm
+    reader = _card_photo_reader(member, aspect=pw / ph)
+    c.saveState()
+    p = c.beginPath()
+    p.roundRect(px, py, pw, ph, radius)
+    c.clipPath(p, stroke=0, fill=0)
+    if reader is not None:
+        c.drawImage(reader, px, py, width=pw, height=ph)
     else:
-        c.setFillColor(HexColor("#444466"))
-        c.circle(photo_x + photo_size / 2, photo_y + photo_size / 2, photo_size / 2, fill=1, stroke=0)
+        c.linearGradient(px, py + ph, px + pw, py,
+                         (HexColor(_IGNITE_LIGHT), HexColor(_IGNITE_DARK)), extend=True)
+    c.restoreState()
+    if reader is None:
+        initials = "".join(
+            (n or "").strip()[:1].upper()
+            for n in (getattr(member, "vorname", None), getattr(member, "nachname", None))
+        ) or "?"
+        size = _card_fit_size(initials, "Helvetica-Bold", 30, 10, pw - 6 * mm)
+        _card_text(c, px + pw / 2, py + ph / 2 - size * 0.36, initials, "Helvetica-Bold",
+                   size, _CARD_BG_DEEP, align="center")
+    c.saveState()
+    c.setStrokeColor(HexColor(_IGNITE))
+    c.setLineWidth(1.1)
+    c.roundRect(px, py, pw, ph, radius, stroke=1, fill=0)
+    c.restoreState()
 
-    # Member name and number (right of photo)
-    info_x = photo_x + photo_size + 5 * mm
-    name_line = " ".join(filter(None, [member.vorname, member.nachname]))
+    # Textspalte rechts vom Foto
+    cx = px + pw + 4 * mm
+    cw = x0 + W - SAFE - cx
+    vorname = (getattr(member, "vorname", None) or "").strip()
+    nachname = (getattr(member, "nachname", None) or "").strip()
 
-    c.setFillColor(white)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawString(info_x, front_y + CARD_H - 20 * mm, name_line)
+    y = py + ph - 0.6 * mm   # Oberkante Foto
+    if vorname:
+        s1 = _card_fit_size(vorname, "Helvetica", 10, 6.5, cw)
+        vorname = _card_clip(vorname, "Helvetica", s1, cw)
+        y -= s1 * 0.75
+        _card_text(c, cx, y, vorname, "Helvetica", s1, _CARD_TEXT)
+        y -= 1.4 * mm
+    name2 = nachname.upper()
+    s2 = _card_fit_size(name2, "Helvetica-Bold", 14, 9, cw, char_space=0.3)
+    lines2 = [name2]
+    if _card_width(name2, "Helvetica-Bold", s2, 0.3) > cw:
+        # Zu lang: an einem Leerzeichen/Bindestrich nahe der Mitte umbrechen
+        cuts = [i for i, ch in enumerate(name2) if ch in " -"]
+        if cuts:
+            i = min(cuts, key=lambda k: abs(k - len(name2) / 2))
+            keep = name2[i] if name2[i] == "-" else ""
+            lines2 = [name2[:i] + keep, name2[i + 1:].strip()]
+        s2 = min(_card_fit_size(t, "Helvetica-Bold", 11, 7, cw, char_space=0.3)
+                 for t in lines2)
+        lines2 = [_card_clip(t, "Helvetica-Bold", s2, cw, 0.3) for t in lines2]
+    for t in lines2:
+        y -= s2 * 0.75
+        _card_text(c, cx, y, t, "Helvetica-Bold", s2, _CARD_TEXT, char_space=0.3)
+        y -= s2 * 0.3
 
-    c.setFont("Helvetica", 8)
-    c.setFillColor(HexColor("#aaaacc"))
-    c.drawString(info_x, front_y + CARD_H - 26 * mm, "MITGLIED")
+    since = getattr(member, "eintrittsdatum", None) or getattr(member, "created_at", None)
+    if since:
+        try:
+            since_txt = since.strftime("%d.%m.%Y")
+        except Exception:
+            since_txt = str(since)
+        sy = py + 13.6 * mm
+        _card_text(c, cx, sy, "MITGLIED SEIT", "Helvetica-Bold", 4.6, _CARD_MUTED,
+                   char_space=0.9)
+        _card_text(c, cx, sy - 3.1 * mm, since_txt, "Helvetica", 7.5, _CARD_TEXT)
 
-    c.setFillColor(accent)
-    c.setFont("Helvetica-Bold", 9)
-    kundennummer = member.kundennummer or str(member.id)
-    c.drawString(info_x, front_y + CARD_H - 33 * mm, f"Nr. {kundennummer}")
+    # Kundennummer gross in Ignite, Grundlinie auf Fotounterkante
+    _card_text(c, cx, py + 6.4 * mm, "KUNDENNUMMER", "Helvetica-Bold", 4.6, _CARD_MUTED,
+               char_space=0.9)
+    sk = _card_fit_size(kundennummer, "Helvetica-Bold", 18, 9, cw, char_space=0.8)
+    _card_text(c, cx, py + 0.2 * mm, kundennummer, "Helvetica-Bold", sk, _IGNITE,
+               char_space=0.8)
 
-    if member.firma:
-        c.setFillColor(HexColor("#aaaacc"))
-        c.setFont("Helvetica", 7)
-        c.drawString(info_x, front_y + CARD_H - 39 * mm, member.firma[:30])
 
-    # ---- BACK SIDE (bottom, y = 0 to CARD_H) ----
-    back_y = 0
+def _card_back(c, x0, y0, W, H, kundennummer):
+    """Rückseite: QR-Code (Check-in) auf weissem Feld, Studio-Kontakt."""
+    from reportlab.lib.units import mm
+    from reportlab.lib.colors import HexColor
 
-    # Background
-    c.setFillColor(light_bg)
-    c.rect(0, back_y, CARD_W, CARD_H, fill=1, stroke=0)
+    SAFE = 3.5 * mm
+    top = y0 + H
 
-    # QR Code
+    # Dezente Pulslinie im Hintergrund rechts
+    _card_pulse(c, x0 + 37 * mm, y0 + 14 * mm, W - 37 * mm + 1, 12 * mm,
+                _IGNITE, 1.2, alpha=0.18)
+
+    # Weisses Feld für Scan-Kontrast
+    pw, ph = 33 * mm, H - 2 * SAFE
+    pxl, pyl = x0 + SAFE, y0 + SAFE
+    c.saveState()
+    c.setFillColor(HexColor("#FFFFFF"))
+    c.roundRect(pxl, pyl, pw, ph, 2.6 * mm, stroke=0, fill=1)
+    c.restoreState()
+
+    # QR-Code – gleiche Nutzlast/Parameter wie bisher (Kiosk-Scanner),
+    # als Vektor gezeichnet für scharfen Druck
     try:
         import qrcode
         qr = qrcode.QRCode(version=1, box_size=4, border=2)
         qr.add_data(kundennummer)
         qr.make(fit=True)
-        qr_img = qr.make_image(fill_color="black", back_color="white")
-        qr_buf = io.BytesIO()
-        qr_img.save(qr_buf, format="PNG")
-        qr_buf.seek(0)
-        qr_size = 28 * mm
-        qr_x = (CARD_W - qr_size) / 2
-        qr_y = back_y + CARD_H - qr_size - 8 * mm
-        c.drawImage(ImageReader(qr_buf), qr_x, qr_y, width=qr_size, height=qr_size)
+        matrix = qr.get_matrix()  # inkl. 2 Module Ruhezone
+        n = len(matrix)
+        qs = pw - 2.4 * mm
+        mod = qs / n
+        qx = pxl + (pw - qs) / 2
+        qy = pyl + ph - (pw - qs) / 2 - qs
+        c.saveState()
+        c.setFillColor(HexColor("#000000"))
+        for r, row in enumerate(matrix):
+            yy = qy + qs - (r + 1) * mod
+            col = 0
+            while col < n:
+                if row[col]:
+                    start = col
+                    while col < n and row[col]:
+                        col += 1
+                    # leichte Überlappung gegen Haarlinien beim Rastern
+                    c.rect(qx + start * mod, yy - 0.05, (col - start) * mod + 0.05, mod + 0.1,
+                           stroke=0, fill=1)
+                else:
+                    col += 1
+        c.restoreState()
     except Exception:
-        pass
+        qy = pyl + ph - pw
 
-    # "Scannen zum Check-in"
-    c.setFillColor(black)
-    c.setFont("Helvetica-Bold", 7)
-    c.drawCentredString(CARD_W / 2, back_y + 18 * mm, "Scannen zum Check-in")
+    _card_text(c, pxl + pw / 2, pyl + 11.4 * mm, "ZUM CHECK-IN SCANNEN", "Helvetica-Bold",
+               4.8, _CARD_BG_DEEP, char_space=0.4, align="center")
+    c.saveState()
+    c.setStrokeColor(HexColor("#E2E5EA"))
+    c.setLineWidth(0.5)
+    c.line(pxl + 4 * mm, pyl + 9.2 * mm, pxl + pw - 4 * mm, pyl + 9.2 * mm)
+    c.restoreState()
+    sk = _card_fit_size(kundennummer, "Helvetica-Bold", 11, 6, pw - 4 * mm, char_space=0.9)
+    _card_text(c, pxl + pw / 2, pyl + 3.6 * mm, kundennummer, "Helvetica-Bold", sk,
+               _IGNITE_DARK, char_space=0.9, align="center")
 
-    # Address
-    c.setFont("Helvetica", 6)
-    c.setFillColor(HexColor("#555555"))
-    c.drawCentredString(CARD_W / 2, back_y + 12 * mm, "Güterstrasse 14, 3550 Langnau")
-    c.drawCentredString(CARD_W / 2, back_y + 8 * mm, "Tel. 034 402 19 33")
+    # Rechte Spalte: Marke + Kontakt
+    rx = pxl + pw + 4 * mm
+    rw = x0 + W - SAFE - rx
+    logo = 6 * mm
+    _card_logo(c, rx, top - SAFE - logo, logo)
+    _card_text(c, rx + logo + 1.8 * mm, top - SAFE - 3.4 * mm, "BODYLINE", "Helvetica-Bold",
+               9, _CARD_TEXT, char_space=0.9)
+    _card_text(c, rx + logo + 1.8 * mm, top - SAFE - logo + 0.3 * mm, "FITNESS STUDIO",
+               "Helvetica", 4.4, _CARD_MUTED, char_space=1.1)
 
-    # Bodyline logo text on back
-    c.setFillColor(primary)
-    c.setFont("Helvetica-Bold", 8)
-    c.drawCentredString(CARD_W / 2, back_y + 3 * mm, "BODYLINE Fitness Center")
+    lines = [s for s in (COMPANY_NAME, COMPANY_ADDRESS, COMPANY_PLZ) if s]
+    contact = []
+    if COMPANY_PHONE:
+        contact.append(f"Tel. {COMPANY_PHONE}")
+    if COMPANY_EMAIL:
+        contact.append(COMPANY_EMAIL)
+    ly = top - SAFE - logo - 4.6 * mm
+    for i, s in enumerate(lines):
+        font = "Helvetica-Bold" if i == 0 else "Helvetica"
+        size = _card_fit_size(s, font, 6.2, 4.5, rw)
+        _card_text(c, rx, ly, s, font, size, _CARD_TEXT)
+        ly -= 2.9 * mm
+    ly -= 0.8 * mm
+    for s in contact:
+        size = _card_fit_size(s, "Helvetica", 6.2, 4.5, rw)
+        _card_text(c, rx, ly, s, "Helvetica", size, _CARD_MUTED)
+        ly -= 2.9 * mm
 
+    # Fusszeile
+    c.saveState()
+    c.setStrokeColor(HexColor(_IGNITE))
+    c.setLineWidth(0.8)
+    c.line(rx, pyl + 5.0 * mm, rx + 8 * mm, pyl + 5.0 * mm)
+    c.restoreState()
+    note = "Nicht übertragbar · Bei Verlust bitte melden"
+    size = _card_fit_size(note, "Helvetica", 4.8, 3.8, rw)
+    _card_text(c, rx, pyl + 1.4 * mm, note, "Helvetica", size, _CARD_MUTED)
+
+
+def generate_member_card(member) -> str:
+    """Mitgliederausweis als A4-Falzvorlage (PDF) erzeugen und Pfad zurückgeben.
+
+    Auf einer A4-Hochformatseite liegen Vorder- und Rückseite einer Karte im
+    Kreditkartenformat ID-1 (85.6 x 54 mm) nebeneinander und teilen sich die
+    senkrechte Falzlinie. Ausschneiden (171.2 x 54 mm), nach hinten falzen,
+    zusammenkleben oder laminieren -> doppelseitige Karte. Bei senkrechter
+    Falzachse steht die Rückseite nach dem Wenden aufrecht, wird also normal
+    (nicht gedreht) gezeichnet.
+    """
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.lib.colors import HexColor
+    from reportlab.pdfgen import canvas as pdfcanvas
+
+    filename = f"ausweis_{member.id}.pdf"
+    filepath = os.path.join(PDF_DIR, filename)
+
+    PAGE_W, PAGE_H = A4
+    W, H = 85.6 * mm, 54 * mm          # ID-1
+    R = 3 * mm                         # Eckenradius
+    BLEED = 1.5 * mm                   # Beschnittzugabe (dunkle Fläche über Schnittlinie)
+    X = (PAGE_W - 2 * W) / 2           # links aussen (19.4 mm)
+    Y = PAGE_H - 52 * mm - H           # Unterkante Karte (Oberkante 52 mm vom Blattrand)
+    FX = X + W                         # Falzlinie
+
+    kundennummer = getattr(member, "kundennummer", None) or str(member.id)
+    name_line = " ".join(filter(None, [getattr(member, "vorname", None),
+                                       getattr(member, "nachname", None)]))
+
+    c = pdfcanvas.Canvas(filepath, pagesize=A4)
+    c.setTitle(f"Mitgliederausweis {name_line} ({kundennummer})")
+    c.setAuthor(COMPANY_NAME)
+    c.setSubject("Mitgliederausweis – Falzvorlage Kreditkartenformat")
+
+    ink = HexColor("#111418")
+    muted = HexColor("#5B6472")
+    guide = HexColor("#9AA3B2")
+
+    # ---- Seitenkopf -------------------------------------------------------
+    hx, hy = 19.4 * mm, PAGE_H - 26 * mm
+    _card_logo(c, hx, hy, 10 * mm)
+    _card_text(c, hx + 13 * mm, hy + 5.2 * mm, "MITGLIEDERAUSWEIS", "Helvetica-Bold", 15,
+               ink, char_space=1.0)
+    sub = f"{name_line}  ·  Kundennummer {kundennummer}" if name_line else \
+        f"Kundennummer {kundennummer}"
+    sub = _card_clip(sub, "Helvetica", 9, PAGE_W - 2 * 19.4 * mm - 13 * mm - 42 * mm)
+    _card_text(c, hx + 13 * mm, hy + 0.6 * mm, sub, "Helvetica", 9, muted)
+    _card_text(c, PAGE_W - 19.4 * mm, hy + 5.2 * mm, COMPANY_NAME, "Helvetica-Bold", 8.5,
+               ink, align="right")
+    _card_text(c, PAGE_W - 19.4 * mm, hy + 0.6 * mm,
+               f"Erstellt am {date.today().strftime('%d.%m.%Y')}", "Helvetica", 8, muted,
+               align="right")
+    c.setStrokeColor(HexColor("#E2E5EA"))
+    c.setLineWidth(0.6)
+    c.line(19.4 * mm, hy - 4 * mm, PAGE_W - 19.4 * mm, hy - 4 * mm)
+
+    # ---- Kartenrohling ----------------------------------------------------
+    def card_outline(path, x, y, w, h, r):
+        """Umriss beider Seiten: aussen gerundet, an der Falz eingekerbt, damit
+        auch die Ecken an der Falzkante rund werden."""
+        f = x + w
+        path.moveTo(x + r, y + h)
+        path.lineTo(f - r, y + h)
+        path.arcTo(f - 2 * r, y + h - 2 * r, f, y + h, 90, -90)
+        path.arcTo(f, y + h - 2 * r, f + 2 * r, y + h, 180, -90)
+        path.lineTo(x + 2 * w - r, y + h)
+        path.arcTo(x + 2 * w - 2 * r, y + h - 2 * r, x + 2 * w, y + h, 90, -90)
+        path.lineTo(x + 2 * w, y + r)
+        path.arcTo(x + 2 * w - 2 * r, y, x + 2 * w, y + 2 * r, 0, -90)
+        path.lineTo(f + r, y)
+        path.arcTo(f, y, f + 2 * r, y + 2 * r, 270, -90)
+        path.arcTo(f - 2 * r, y, f, y + 2 * r, 0, -90)
+        path.lineTo(x + r, y)
+        path.arcTo(x, y, x + 2 * r, y + 2 * r, 270, -90)
+        path.lineTo(x, y + h - r)
+        path.arcTo(x, y + h - 2 * r, x + 2 * r, y + h, 180, -90)
+        path.close()
+
+    # Hintergrund inkl. Beschnittzugabe
+    c.saveState()
+    p = c.beginPath()
+    p.roundRect(X - BLEED, Y - BLEED, 2 * W + 2 * BLEED, H + 2 * BLEED, R + BLEED)
+    c.clipPath(p, stroke=0, fill=0)
+    c.linearGradient(X, Y + H, X + 2 * W, Y,
+                     (HexColor(_CARD_BG), HexColor(_CARD_BG_DEEP)), extend=True)
+    c.restoreState()
+
+    # Vorderseite (links) und Rückseite (rechts, aufrecht) – je auf ihre Hälfte beschnitten
+    c.saveState()
+    p = c.beginPath()
+    p.rect(X - BLEED, Y - BLEED, W + BLEED, H + 2 * BLEED)
+    c.clipPath(p, stroke=0, fill=0)
+    _card_front(c, X, Y, W, H, member, kundennummer)
+    c.restoreState()
+
+    c.saveState()
+    p = c.beginPath()
+    p.rect(FX, Y - BLEED, W + BLEED, H + 2 * BLEED)
+    c.clipPath(p, stroke=0, fill=0)
+    _card_back(c, FX, Y, W, H, kundennummer)
+    c.restoreState()
+
+    # Schnittlinie (durchgezogen, hellgrau)
+    c.saveState()
+    c.setStrokeColor(HexColor("#C9CED6"))
+    c.setLineWidth(0.4)
+    p = c.beginPath()
+    card_outline(p, X, Y, W, H, R)
+    c.drawPath(p, stroke=1, fill=0)
+
+    # Falzlinie auf der Karte (dezent) und ausserhalb (deutlich)
+    c.setDash(2.2, 1.8)
+    c.setStrokeColor(HexColor("#3A414C"))
+    c.setLineWidth(0.5)
+    c.line(FX, Y + R, FX, Y + H - R)
+    c.setStrokeColor(guide)
+    c.setLineWidth(0.6)
+    c.line(FX, Y + H + 2.5 * mm, FX, Y + H + 8 * mm)
+    c.line(FX, Y - 2.5 * mm, FX, Y - 8 * mm)
+    c.setDash()
+    c.restoreState()
+    _card_text(c, FX, Y + H + 9.4 * mm, "falzen", "Helvetica-Oblique", 7, muted,
+               align="center")
+    _card_text(c, FX, Y - 10.8 * mm, "falzen", "Helvetica-Oblique", 7, muted,
+               align="center")
+
+    # Schnittmarken an den Aussenecken (ausserhalb der Beschnittzugabe)
+    c.saveState()
+    c.setStrokeColor(HexColor("#111418"))
+    c.setLineWidth(0.3)
+    gap, ln = 2.5 * mm, 4.5 * mm
+    for cx_, sx in ((X, -1), (X + 2 * W, 1)):
+        for cy_, sy in ((Y, -1), (Y + H, 1)):
+            c.line(cx_ + sx * gap, cy_, cx_ + sx * (gap + ln), cy_)
+            c.line(cx_, cy_ + sy * gap, cx_, cy_ + sy * (gap + ln))
+    c.restoreState()
+
+    # Scheren-Hinweis
+    sx_, sy_ = X + 10 * mm, Y + H + 6.0 * mm
+    _card_scissors(c, sx_, sy_ + 0.9 * mm, 4.2 * mm, muted)
+    _card_text(c, sx_ + 6 * mm, sy_, "hier ausschneiden", "Helvetica", 7, muted)
+
+    # Beschriftung der Seiten
+    _card_text(c, X + W / 2, Y - 6.5 * mm, "VORDERSEITE", "Helvetica-Bold", 6.5, guide,
+               char_space=1.0, align="center")
+    _card_text(c, FX + W / 2, Y - 6.5 * mm, "RÜCKSEITE", "Helvetica-Bold", 6.5, guide,
+               char_space=1.0, align="center")
+
+    # ---- Anleitung --------------------------------------------------------
+    ax = 19.4 * mm
+    ay = Y - 24 * mm
+    _card_text(c, ax, ay, "SO ENTSTEHT DIE KARTE", "Helvetica-Bold", 9, ink, char_space=0.8)
+    c.setStrokeColor(HexColor(_IGNITE))
+    c.setLineWidth(1.2)
+    c.line(ax, ay - 2.2 * mm, ax + 12 * mm, ay - 2.2 * mm)
+
+    _card_text(c, ax, ay - 8 * mm,
+               "Drucken in Originalgrösse (100 %, nicht 'an Seite anpassen'). Ausschneiden, "
+               "an der gestrichelten Linie falzen,", "Helvetica", 8.5, ink)
+    _card_text(c, ax, ay - 12 * mm, "zusammenkleben oder laminieren.", "Helvetica", 8.5, ink)
+
+    steps = [
+        ("1", "Drucken", "A4, Originalgrösse 100 %. Kontrollmass unten nachmessen."),
+        ("2", "Ausschneiden", "Entlang der hellgrauen Linie (171.2 × 54 mm), Ecken rund."),
+        ("3", "Falzen", "An der gestrichelten Linie nach hinten falzen, Druck aussen."),
+        ("4", "Fixieren", "Innenseiten zusammenkleben oder die Karte laminieren."),
+    ]
+    col_w = (PAGE_W - 2 * ax) / 4
+    sy0 = ay - 22 * mm
+    for i, (num, title, text) in enumerate(steps):
+        bx = ax + i * col_w
+        c.setFillColor(HexColor(_IGNITE))
+        c.circle(bx + 3 * mm, sy0 + 1.2 * mm, 3 * mm, stroke=0, fill=1)
+        _card_text(c, bx + 3 * mm, sy0 - 0.3 * mm, num, "Helvetica-Bold", 9, _CARD_BG_DEEP,
+                   align="center")
+        _card_text(c, bx + 8 * mm, sy0, title, "Helvetica-Bold", 8.5, ink)
+        # Beschreibung in Spaltenbreite umbrechen
+        from reportlab.pdfbase.pdfmetrics import stringWidth
+        words, line, ty = text.split(), "", sy0 - 5 * mm
+        maxw = col_w - 6 * mm
+        for wd in words:
+            cand = (line + " " + wd).strip()
+            if stringWidth(cand, "Helvetica", 7.5) > maxw and line:
+                _card_text(c, bx, ty, line, "Helvetica", 7.5, muted)
+                ty -= 3.4 * mm
+                line = wd
+            else:
+                line = cand
+        if line:
+            _card_text(c, bx, ty, line, "Helvetica", 7.5, muted)
+
+    # ---- Kontrollmass 50 mm ----------------------------------------------
+    kx, ky = ax, sy0 - 26 * mm
+    c.saveState()
+    c.setStrokeColor(ink)
+    c.setLineWidth(0.5)
+    c.setFillColor(ink)
+    c.rect(kx, ky, 50 * mm, 1.6 * mm, stroke=0, fill=1)
+    for i in range(0, 51, 5):
+        tick = 3.2 * mm if i % 10 == 0 else 2.0 * mm
+        c.line(kx + i * mm, ky, kx + i * mm, ky - tick)
+    c.restoreState()
+    for i in range(0, 51, 10):
+        _card_text(c, kx + i * mm, ky - 6.2 * mm, str(i), "Helvetica", 6, muted, align="center")
+    _card_text(c, kx + 54 * mm, ky - 1.2 * mm, "Kontrollmass 50 mm", "Helvetica-Bold", 8.5, ink)
+    _card_text(c, kx + 54 * mm, ky - 5.0 * mm,
+               "Der Balken muss genau 50 mm lang sein – sonst Druckskalierung prüfen.",
+               "Helvetica", 7.5, muted)
+
+    c.showPage()
     c.save()
     return filepath
 
@@ -589,150 +1094,6 @@ def generate_attendance_report(member, checkins, month: int, year: int) -> str:
         f"Bodyline Fitness Center · Güterstrasse 14 · 3550 Langnau · Tel. 034 402 19 33",
         small_style
     ))
-
-    doc.build(story)
-    return filepath
-
-
-def generate_receipt_pdf(sales: list, receipt_nr: str) -> str:
-    """
-    Generiert eine Quittungs-PDF für POS-Verkauf.
-    Schweizer MwSt-konform mit Aufschlüsselung nach Satz.
-    """
-    from reportlab.lib.units import mm
-    from reportlab.lib.colors import HexColor, black, white, grey
-    from reportlab.platypus import (
-        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
-    )
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.enums import TA_RIGHT, TA_CENTER
-
-    filename = f"quittung_{receipt_nr}.pdf"
-    filepath = os.path.join(PDF_DIR, filename)
-
-    page_w = 148 * mm
-    page_h = 210 * mm
-
-    doc = SimpleDocTemplate(
-        filepath, pagesize=(page_w, page_h),
-        leftMargin=12 * mm, rightMargin=12 * mm,
-        topMargin=10 * mm, bottomMargin=15 * mm,
-    )
-
-    styles = getSampleStyleSheet()
-    primary = HexColor("#1a1a2e")
-
-    title_style = ParagraphStyle(
-        "QTitle", parent=styles["Normal"],
-        fontSize=14, fontName="Helvetica-Bold", textColor=primary, alignment=TA_CENTER
-    )
-    normal_style = ParagraphStyle(
-        "QBody", parent=styles["Normal"], fontSize=9, fontName="Helvetica"
-    )
-    small_style = ParagraphStyle(
-        "QSmall", parent=styles["Normal"],
-        fontSize=7, fontName="Helvetica", textColor=grey, alignment=TA_CENTER
-    )
-    right_style = ParagraphStyle(
-        "QRight", parent=styles["Normal"], fontSize=9, fontName="Helvetica", alignment=TA_RIGHT
-    )
-
-    story = []
-
-    # Header
-    story.append(Paragraph("<b>Bodyline Fitness Center</b>", title_style))
-    story.append(Paragraph("Güterstrasse 14 · 3550 Langnau · Tel. 034 402 19 33", small_style))
-    story.append(Spacer(1, 3 * mm))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=primary))
-    story.append(Spacer(1, 3 * mm))
-
-    sale_date = sales[0].sale_date if sales else datetime.now()
-    payment_method = sales[0].payment_method if sales else "bar"
-    PM_LABELS = {"bar": "Bar", "karte": "Karte", "twint": "Twint"}
-
-    info_data = [
-        ["Quittung:", f"<b>{receipt_nr}</b>"],
-        ["Datum:", sale_date.strftime("%d.%m.%Y %H:%M")],
-        ["Zahlung:", PM_LABELS.get(payment_method, payment_method)],
-    ]
-    member = sales[0].member if sales and sales[0].member else None
-    if member:
-        info_data.append(["Kunde:", member.full_name])
-
-    info_table_data = [
-        [Paragraph(r[0], normal_style), Paragraph(r[1], right_style)]
-        for r in info_data
-    ]
-    info_table = Table(info_table_data, colWidths=[35 * mm, 85 * mm])
-    info_table.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 1),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-    ]))
-    story.append(info_table)
-    story.append(Spacer(1, 4 * mm))
-
-    # Artikeltabelle
-    headers = ["Artikel", "Menge", "Preis", "Total"]
-    rows = [headers]
-    grand_total = 0.0
-    total_mwst = 0.0
-    total_netto = 0.0
-    mwst_breakdown = {}
-
-    for s in sales:
-        line_total = s.total_price
-        grand_total += line_total
-        total_mwst += (s.vat_amount or 0.0)
-        total_netto += (s.subtotal or line_total)
-
-        vr = (s.vat_rate if s.vat_rate is not None else MWST_NORMAL)
-        if vr not in mwst_breakdown:
-            mwst_breakdown[vr] = {"netto": 0.0, "mwst": 0.0}
-        mwst_breakdown[vr]["netto"] += (s.subtotal or 0.0)
-        mwst_breakdown[vr]["mwst"] += (s.vat_amount or 0.0)
-
-        qty_str = f"{int(s.quantity)}" if s.quantity == int(s.quantity) else f"{s.quantity:.1f}"
-        rows.append([s.article_name[:35], qty_str, f"{s.unit_price:.2f}", f"{line_total:.2f}"])
-
-    col_widths = [55 * mm, 15 * mm, 22 * mm, 22 * mm]
-    table = Table(rows, colWidths=col_widths)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), primary),
-        ("TEXTCOLOR", (0, 0), (-1, 0), white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [HexColor("#f8f9fa"), white]),
-        ("GRID", (0, 0), (-1, -1), 0.5, HexColor("#dee2e6")),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]))
-    story.append(table)
-    story.append(Spacer(1, 3 * mm))
-
-    # Summen mit MwSt-Aufschlüsselung
-    sum_data = [["Netto:", f"CHF {total_netto:.2f}"]]
-    for vr, vals in sorted(mwst_breakdown.items()):
-        sum_data.append([f"MwSt {vr:.1f}%:", f"CHF {vals['mwst']:.2f}"])
-    sum_data.append(["", ""])
-    sum_data.append(["TOTAL:", f"CHF {grand_total:.2f}"])
-
-    sum_table = Table(sum_data, colWidths=[80 * mm, 34 * mm])
-    sum_table.setStyle(TableStyle([
-        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-        ("FONTSIZE", (0, 0), (-1, -1), 9),
-        ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-        ("FONTSIZE", (0, -1), (-1, -1), 11),
-        ("LINEABOVE", (0, -1), (-1, -1), 1.5, primary),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-    ]))
-    story.append(sum_table)
-    story.append(Spacer(1, 6 * mm))
-
-    story.append(HRFlowable(width="100%", thickness=0.5, color=HexColor("#dee2e6")))
-    story.append(Spacer(1, 2 * mm))
-    story.append(Paragraph("Preise inkl. MwSt · CHE-XXX.XXX.XXX MWST", small_style))
-    story.append(Paragraph("Vielen Dank für Ihren Einkauf!", small_style))
 
     doc.build(story)
     return filepath

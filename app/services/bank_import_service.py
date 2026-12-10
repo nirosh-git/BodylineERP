@@ -269,12 +269,16 @@ def match_bank_payments(transactions: List[Dict], db) -> Tuple[List[Dict], List[
         if invoice:
             # Zahlung buchen
             pay_amount = min(amount, invoice.open_amount)
+            # QR-/ESR-Referenz der Rechnung im Bankbeleg → Zahlung per QR-Rechnung
+            via_qr_ref = bool(invoice.payment_reference
+                              and invoice.payment_reference in ref.replace(" ", ""))
             payment = Payment(
                 invoice_id=invoice.id,
                 amount=pay_amount,
                 date=tx_date,
                 reference_nr=ref[:100] if ref else None,
                 notes=f"Bank-Import: {tx_name}" if tx_name else "Bank-Import",
+                payment_method="qr" if via_qr_ref else "bank",
             )
             db.add(payment)
             invoice.paid_amount = (invoice.paid_amount or 0) + pay_amount

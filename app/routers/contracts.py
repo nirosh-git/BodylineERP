@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.contract import ContractType, MemberContract
 from app.models.member import Member
-from app.models.invoice import Invoice
+from app.models.invoice import Invoice, Payment
 from app.auth import require_empfang, require_buero
 from datetime import date, timedelta
 from typing import Optional
@@ -43,6 +43,7 @@ async def contract_type_new(
         "ctype": None,
         "current_user": current_user,
         "errors": [],
+        "t595": _type_form_t595(None),
     })
 
 
@@ -59,6 +60,9 @@ async def contract_type_create(
     is_punktekarte: bool = Form(False),
     punkte_total: int = Form(10),
     vat_rate: float = Form(MWST_NORMAL),
+    vertragsart_nr: str = Form(""),
+    tarif595_art: str = Form(""),
+    lektionen: str = Form(""),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
 ):
@@ -74,6 +78,7 @@ async def contract_type_create(
         punkte_total=punkte_total,
         vat_rate=vat_rate,
     )
+    _apply_tarif595_fields(ctype, vertragsart_nr, tarif595_art, lektionen)
     db.add(ctype)
     db.commit()
     return RedirectResponse(url="/contracts/types", status_code=302)
@@ -94,7 +99,25 @@ async def contract_type_edit(
         "ctype": ctype,
         "current_user": current_user,
         "errors": [],
+        "t595": _type_form_t595(ctype),
     })
+
+
+def _type_form_t595(ctype):
+    """Daten für den Abschnitt Tarif 595 im Vertragsart-Formular."""
+    from app.services import tarif595 as t
+    cat = t.contract_by_number(ctype.vertragsart_nr) if ctype else None
+    return {
+        "arten": t.ARTEN,
+        "note": t.ctype_note(ctype) if ctype else "",
+        "catalog": cat,
+        "examples": t.mapping_examples(ctype.tarif595_art, ctype.duration_months, ctype.lektionen) if ctype else None,
+        "codes": {code: v[0] for code, v in t.TARIFF_CODES.items()},
+        "catalog_json": {c.number: {"label": c.label, "kind": c.kind or "", "months": c.months,
+                                    "lessons": c.lessons, "price": c.price, "note": c.note, "group": c.group}
+                         for c in t.BODYLINE_CONTRACTS},
+        "notes": {"kombi": t.KOMBI_NOTE, "gruppenkurse": t.KURS_NOTE},
+    }
 
 
 @router.post("/types/{type_id}/edit")
@@ -111,6 +134,9 @@ async def contract_type_update(
     is_punktekarte: bool = Form(False),
     punkte_total: int = Form(10),
     vat_rate: float = Form(MWST_NORMAL),
+    vertragsart_nr: str = Form(""),
+    tarif595_art: str = Form(""),
+    lektionen: str = Form(""),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
 ):
@@ -127,8 +153,76 @@ async def contract_type_update(
     ctype.is_punktekarte = is_punktekarte
     ctype.punkte_total = punkte_total
     ctype.vat_rate = vat_rate
+    _apply_tarif595_fields(ctype, vertragsart_nr, tarif595_art, lektionen)
     db.commit()
     return RedirectResponse(url="/contracts/types", status_code=302)
+
+
+def _apply_tarif595_fields(ctype: ContractType, vertragsart_nr: str, tarif595_art: str, lektionen: str):
+    from app.services.tarif595 import ARTEN
+    ctype.vertragsart_nr = (vertragsart_nr or "").strip() or None
+    ctype.tarif595_art = tarif595_art if tarif595_art in ARTEN else ""
+    try:
+        n = int((lektionen or "").strip())
+        ctype.lektionen = n if n > 0 else None
+    except ValueError:
+        ctype.lektionen = None
+
+
+@router.post("/types/import-bodyline")
+async def contract_types_import_bodyline(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_buero)
+):
+    """Bodyline-Preisliste (Tarif-595-Katalog) übernehmen – idempotent über die
+    Vertragsart-Nummer. Bestehende Arten werden aktualisiert (Name, Laufzeit,
+    Preis, Tarif-595-Art, Lektionen), nichts wird gelöscht."""
+    from app.services.tarif595 import BODYLINE_CONTRACTS
+    existing = {t.vertragsart_nr: t for t in db.query(ContractType).filter(
+        ContractType.vertragsart_nr.isnot(None)).all()}
+    created = updated = unchanged = 0
+    for c in BODYLINE_CONTRACTS:
+        art = c.kind or ""
+        t = existing.get(c.number)
+        if t is None:
+            t = ContractType(
+                vertragsart_nr=c.number,
+                name=c.label,
+                description=f"Bodyline-Preisliste Nr. {c.number} · {c.group}",
+                price=c.price,
+                duration_months=c.months,
+                time_from="00:00",
+                time_to="17:00" if "bis 17.00 Uhr" in c.label else "23:59",
+                is_abo=not c.lessons,
+                is_punktekarte=bool(c.lessons),
+                punkte_total=c.lessons or 10,
+                vat_rate=MWST_NORMAL,
+                tarif595_art=art,
+                lektionen=c.lessons,
+                is_active=True,
+            )
+            db.add(t)
+            created += 1
+            continue
+        before = (t.name, t.price, t.duration_months, t.tarif595_art or "", t.lektionen)
+        t.name = c.label
+        t.price = c.price
+        t.duration_months = c.months
+        t.tarif595_art = art
+        t.lektionen = c.lessons
+        if before == (t.name, t.price, t.duration_months, t.tarif595_art or "", t.lektionen):
+            unchanged += 1
+        else:
+            updated += 1
+    db.commit()
+    types = db.query(ContractType).order_by(ContractType.name).all()
+    return templates.TemplateResponse("contracts/types_list.html", {
+        "request": request,
+        "types": types,
+        "current_user": current_user,
+        "import_result": {"created": created, "updated": updated, "unchanged": unchanged},
+    })
 
 
 # ---- Member Contracts (Mitgliederverträge) ----
@@ -269,6 +363,7 @@ def _create_invoices_for_contract(db: Session, contract: MemberContract, ctype: 
                 "quantity": 1,
                 "unit_price": amount,
                 "vat_rate": vat_rate,
+                "price_incl_vat": True,
             }],
             subtotal=netto,
             vat_amount=mwst,
@@ -335,6 +430,26 @@ async def contract_create(
     })
 
 
+SOFORT_ZAHLUNG = {"bar": "Bar", "karte": "Karte", "twint": "Twint"}
+ZAHLUNGSARTEN = set(SOFORT_ZAHLUNG) | {"rechnung", "ratenzahlung"}
+
+
+def _contract_invoices(db: Session, contract_id: int):
+    """Bereits zu diesem Vertrag erzeugte Rechnungen (Schutz vor Doppelbuchung)."""
+    return db.query(Invoice).filter(
+        (Invoice.notes == f"Vertrag #{contract_id}")
+        | (Invoice.notes.like(f"Vertrag #{contract_id} - Rate %"))
+    ).order_by(Invoice.invoice_nr).all()
+
+
+def _payment_label(payment_method: str, installment_count: int) -> str:
+    if payment_method in SOFORT_ZAHLUNG:
+        return SOFORT_ZAHLUNG[payment_method]
+    if payment_method == "ratenzahlung":
+        return f"Ratenzahlung ({installment_count}x)"
+    return "Rechnung"
+
+
 @router.post("/{contract_id}/payment")
 async def contract_payment(
     request: Request,
@@ -344,58 +459,97 @@ async def contract_payment(
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
-    """Zahlungsmethode festlegen und ggf. Rechnungen generieren."""
+    """Zahlungsart festlegen, Rechnung(en) erzeugen und Sofortzahlung verbuchen.
+
+    - bar / karte / twint: eine Rechnung über den vollen Betrag, sofort als
+      bezahlt verbucht (Payment mit Zahlungsart, heutiges Datum) → Quittung.
+    - rechnung: eine offene QR-Rechnung, 30 Tage.
+    - ratenzahlung: mehrere offene QR-Rechnungen, monatlich fällig.
+    """
     contract = db.query(MemberContract).filter(MemberContract.id == contract_id).first()
     if not contract:
         raise HTTPException(status_code=404, detail="Vertrag nicht gefunden")
+    if payment_method not in ZAHLUNGSARTEN:
+        raise HTTPException(status_code=400, detail="Ungültige Zahlungsart")
 
     ctype = db.query(ContractType).filter(ContractType.id == contract.contract_type_id).first()
     member = db.query(Member).filter(Member.id == contract.member_id).first()
 
+    existing = _contract_invoices(db, contract.id)
+    if existing:
+        # Formular erneut abgeschickt (z.B. Seite neu geladen): nichts doppelt buchen
+        paid_now = (contract.payment_method in SOFORT_ZAHLUNG
+                    and all(inv.status == "paid" for inv in existing))
+        return templates.TemplateResponse("contracts/payment_done.html", {
+            "request": request,
+            "contract": contract,
+            "member": member,
+            "ctype": ctype,
+            "payment_method": _payment_label(contract.payment_method, contract.installment_count or 1),
+            "paid_now": paid_now,
+            "invoices": existing,
+            "current_user": current_user,
+            "t595": _t595_context(db, contract),
+        })
+
+    if payment_method != "ratenzahlung":
+        installment_count = 1
+    installment_count = max(1, installment_count)
     contract.payment_method = payment_method
-    contract.installment_count = installment_count if payment_method == "ratenzahlung" else 1
+    contract.installment_count = installment_count
 
-    invoices_created = []
+    invoices_created = _create_invoices_for_contract(db, contract, ctype, installment_count)
 
-    if payment_method in ("rechnung", "ratenzahlung"):
-        # Automatisch Rechnung(en) erstellen
-        count = installment_count if payment_method == "ratenzahlung" else 1
-        invoices_created = _create_invoices_for_contract(db, contract, ctype, count)
+    paid_now = payment_method in SOFORT_ZAHLUNG
+    if paid_now:
+        today = date.today()
+        for inv in invoices_created:
+            inv.due_date = today
+            if (inv.total or 0) > 0:
+                db.add(Payment(
+                    invoice_id=inv.id,
+                    amount=inv.total,
+                    date=today,
+                    payment_method=payment_method,
+                    notes=f"Abo-Verkauf ({SOFORT_ZAHLUNG[payment_method]})",
+                ))
+            inv.paid_amount = inv.total or 0.0
+            inv.status = "paid"
 
     db.commit()
 
-    if payment_method == "bar":
-        # Bar bezahlt → Direkt als erledigt
-        return templates.TemplateResponse("contracts/payment_done.html", {
-            "request": request,
-            "contract": contract,
-            "member": member,
-            "ctype": ctype,
-            "payment_method": "Bar",
-            "invoices": [],
-            "current_user": current_user,
-        })
-    elif payment_method == "karte":
-        return templates.TemplateResponse("contracts/payment_done.html", {
-            "request": request,
-            "contract": contract,
-            "member": member,
-            "ctype": ctype,
-            "payment_method": "Karte",
-            "invoices": [],
-            "current_user": current_user,
-        })
-    else:
-        # Rechnung / Ratenzahlung → zeige erstellte Rechnungen
-        return templates.TemplateResponse("contracts/payment_done.html", {
-            "request": request,
-            "contract": contract,
-            "member": member,
-            "ctype": ctype,
-            "payment_method": "Rechnung" if payment_method == "rechnung" else f"Ratenzahlung ({installment_count}x)",
-            "invoices": invoices_created,
-            "current_user": current_user,
-        })
+    # Tarif 595: Beleg automatisch erstellen (TARIF595_AUTO=1). Läuft nach dem
+    # Commit; Fehler werden als Fehlereintrag gespeichert und brechen den Verkauf nie ab.
+    try:
+        import asyncio
+        from app.config import TARIF595_AUTO
+        if TARIF595_AUTO:
+            from app.services.tarif595 import auto_create_after_sale
+            await asyncio.to_thread(auto_create_after_sale, contract.id)
+    except Exception:
+        pass
+
+    return templates.TemplateResponse("contracts/payment_done.html", {
+        "request": request,
+        "contract": contract,
+        "member": member,
+        "ctype": ctype,
+        "payment_method": _payment_label(payment_method, installment_count),
+        "paid_now": paid_now,
+        "invoices": invoices_created,
+        "current_user": current_user,
+        "t595": _t595_context(db, contract),
+    })
+
+
+def _t595_context(db: Session, contract: MemberContract):
+    """Kachel-Daten Tarif 595; ein Fehler darf die Seite nicht verhindern."""
+    try:
+        from app.services.tarif595 import tile_context
+        return tile_context(db, contract)
+    except Exception as e:
+        print(f"Tarif 595: Kachel für Vertrag #{contract.id} nicht verfügbar: {type(e).__name__}: {e}")
+        return None
 
 
 @router.get("/{contract_id}", response_class=HTMLResponse)
@@ -408,11 +562,19 @@ async def contract_detail(
     contract = db.query(MemberContract).filter(MemberContract.id == contract_id).first()
     if not contract:
         raise HTTPException(status_code=404, detail="Vertrag nicht gefunden")
+    return contract_detail_response(request, db, contract, current_user)
+
+
+def contract_detail_response(request, db: Session, contract: MemberContract, current_user,
+                             t595_result: Optional[dict] = None):
+    """Vertragsdetail inkl. Kachel "Krankenkasse · Tarif 595" (auch von /tarif595 genutzt)."""
+    from app.services.tarif595 import tile_context
     return templates.TemplateResponse("contracts/detail.html", {
         "request": request,
         "contract": contract,
         "current_user": current_user,
         "today": date.today(),
+        "t595": tile_context(db, contract, t595_result),
     })
 
 

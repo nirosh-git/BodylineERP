@@ -1,95 +1,134 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}{% if contract %}Vertrag bearbeiten{% else %}Neuer Vertrag{% endif %} – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/contracts/" class="text-decoration-none">Verträge</a></li>
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
+{% if contract %}<li class="breadcrumb-item"><a href="/contracts/{{ contract.id }}">Vertrag #{{ contract.id }}</a></li>{% endif %}
 <li class="breadcrumb-item active">{% if contract %}Bearbeiten{% else %}Neuer Vertrag{% endif %}</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">{% if contract %}Vertrag bearbeiten{% else %}Neuer Vertrag{% endif %}</h2>
-    <a href="/contracts/" class="btn btn-outline-secondary">Abbrechen</a>
-</div>
+{% call ui.page_head('Vertrag bearbeiten' if contract else 'Vertrag erfassen', eyebrow='Verträge', eyebrow_icon='contract',
+                     subtitle=(('#' ~ contract.id ~ (' · ' ~ contract.member.full_name if contract.member else '')) if contract else (('Für ' ~ selected_member.full_name) if selected_member else 'Mitglied, Vertragsart und Laufzeit festlegen'))) %}
+  <a href="/contracts/" class="btn btn-outline-secondary">{{ ui.icon('x') }} Abbrechen</a>
+{% endcall %}
 
-<div class="card border-0 shadow-sm" style="max-width:700px;">
-    <div class="card-body">
-        <form method="POST" action="{% if contract %}/contracts/{{ contract.id }}/edit{% else %}/contracts/new{% endif %}">
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Mitglied <span class="text-danger">*</span></label>
-                <select name="member_id" class="form-select" required>
-                    <option value="">— Mitglied wählen —</option>
-                    {% for m in members %}
-                    <option value="{{ m.id }}"
-                        {% if contract and contract.member_id == m.id %}selected
-                        {% elif selected_member and selected_member.id == m.id %}selected{% endif %}>
-                        {{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %} (EDV-{{ m.id }})
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
+<form method="POST" action="{% if contract %}/contracts/{{ contract.id }}/edit{% else %}/contracts/new{% endif %}">
+  <div class="row g-4">
+    <div class="col-lg-8 d-flex flex-column gap-4">
 
-            <div class="mb-3">
-                <label class="form-label fw-semibold">Vertragsart <span class="text-danger">*</span></label>
-                <select name="contract_type_id" class="form-select" required id="contract-type-select">
-                    <option value="">— Vertragsart wählen —</option>
-                    {% for t in types %}
-                    <option value="{{ t.id }}"
-                        data-price="{{ t.price }}"
-                        data-duration="{{ t.duration_months }}"
-                        {% if contract and contract.contract_type_id == t.id %}selected{% endif %}>
-                        {{ t.name }} — CHF {{ "%.2f"|format(t.price) }} / {{ t.duration_months }} Monate
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
+      <section class="bl-tile" aria-labelledby="sec-contract">
+        <div class="bl-tile-head">
+          <h2 class="bl-tile-title" id="sec-contract">Mitglied &amp; Vertragsart</h2>
+          <span class="bl-tile-icon">{{ ui.icon('user') }}</span>
+        </div>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label" for="member-select">Mitglied <span class="text-danger">*</span></label>
+            <select name="member_id" class="form-select" required id="member-select">
+              <option value="">– Mitglied wählen –</option>
+              {% for m in members %}
+              <option value="{{ m.id }}"
+                {% if contract and contract.member_id == m.id %}selected
+                {% elif selected_member and selected_member.id == m.id %}selected{% endif %}>
+                {{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %} (EDV-{{ m.id }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="contract-type-select">Vertragsart <span class="text-danger">*</span></label>
+            <select name="contract_type_id" class="form-select" required id="contract-type-select">
+              <option value="">– Vertragsart wählen –</option>
+              {% for t in types %}
+              <option value="{{ t.id }}"
+                data-price="{{ t.price }}"
+                data-duration="{{ t.duration_months }}"
+                {% if contract and contract.contract_type_id == t.id %}selected{% endif %}>
+                {{ t.name }} – {{ t.price | chf }} / {{ t.duration_months }} Monate
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </section>
 
-            <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Startdatum <span class="text-danger">*</span></label>
-                    <input type="date" name="start_date" class="form-control" required id="start-date"
-                           value="{{ contract.start_date.isoformat() if contract else '' }}">
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label fw-semibold">Enddatum</label>
-                    <input type="date" name="end_date" class="form-control" id="end-date"
-                           value="{{ contract.end_date.isoformat() if contract and contract.end_date else '' }}">
-                    <div class="form-text">Leer lassen = wird aus Vertragsart berechnet</div>
-                </div>
-            </div>
+      <section class="bl-tile" aria-labelledby="sec-term">
+        <div class="bl-tile-head">
+          <h2 class="bl-tile-title" id="sec-term">Laufzeit</h2>
+          <span class="bl-tile-icon is-info">{{ ui.icon('calendar') }}</span>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="start-date">Startdatum <span class="text-danger">*</span></label>
+            <input type="date" name="start_date" class="form-control" required id="start-date"
+                   value="{{ contract.start_date.isoformat() if contract else '' }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="end-date">Enddatum</label>
+            <input type="date" name="end_date" class="form-control" id="end-date"
+                   value="{{ contract.end_date.isoformat() if contract and contract.end_date else '' }}">
+            <div class="form-text">Leer lassen = wird aus der Vertragsart berechnet.</div>
+          </div>
+        </div>
+      </section>
 
-            <div class="card bg-light border-0 mb-3">
-                <div class="card-body py-3">
-                    <div class="fw-semibold mb-2 small text-uppercase text-muted">Time-Stop (Pause)</div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label small">Pause von</label>
-                            <input type="date" name="paused_from" class="form-control form-control-sm"
-                                   value="{{ contract.paused_from.isoformat() if contract and contract.paused_from else '' }}">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small">Pause bis</label>
-                            <input type="date" name="paused_to" class="form-control form-control-sm"
-                                   value="{{ contract.paused_to.isoformat() if contract and contract.paused_to else '' }}">
-                        </div>
-                    </div>
-                    <div class="form-text mt-1">Während der Pause wird der Zutritt gesperrt und eine Warnung angezeigt.</div>
-                </div>
-            </div>
+      <section class="bl-tile" aria-labelledby="sec-pause">
+        <div class="bl-tile-head">
+          <h2 class="bl-tile-title" id="sec-pause">Time-Stop (Pause)</h2>
+          <span class="bl-tile-icon is-warning">{{ ui.icon('pause') }}</span>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="paused-from">Pause von</label>
+            <input type="date" name="paused_from" class="form-control" id="paused-from"
+                   value="{{ contract.paused_from.isoformat() if contract and contract.paused_from else '' }}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="paused-to">Pause bis</label>
+            <input type="date" name="paused_to" class="form-control" id="paused-to"
+                   value="{{ contract.paused_to.isoformat() if contract and contract.paused_to else '' }}">
+          </div>
+        </div>
+        <div class="form-text mt-2 d-flex align-items-center gap-2">{{ ui.icon('info', 'bl-icon-sm') }} Während der Pause ist der Zutritt gesperrt und am Check-in erscheint eine Warnung.</div>
+      </section>
 
-            <div class="mb-4">
-                <label class="form-label fw-semibold">Notizen</label>
-                <textarea name="notes" class="form-control" rows="3">{{ contract.notes or '' if contract else '' }}</textarea>
-            </div>
+      <section class="bl-tile" aria-labelledby="sec-notes">
+        <div class="bl-tile-head">
+          <h2 class="bl-tile-title" id="sec-notes">Notizen</h2>
+        </div>
+        <label class="form-label visually-hidden" for="notes">Notizen</label>
+        <textarea name="notes" id="notes" class="form-control" rows="3" placeholder="Interne Bemerkungen zum Vertrag">{{ contract.notes or '' if contract else '' }}</textarea>
+      </section>
 
-            <div class="d-flex gap-2 justify-content-end">
-                <a href="/contracts/" class="btn btn-outline-secondary">Abbrechen</a>
-                <button type="submit" class="btn btn-primary px-5">
-                    {% if contract %}Speichern{% else %}Vertrag anlegen{% endif %}
-                </button>
-            </div>
-        </form>
+      <div class="d-flex gap-2 justify-content-end">
+        <a href="/contracts/" class="btn btn-outline-secondary">Abbrechen</a>
+        <button type="submit" class="btn btn-primary px-5">
+          {{ ui.icon('check') }} {% if contract %}Speichern{% else %}Vertrag erfassen{% endif %}
+        </button>
+      </div>
     </div>
-</div>
+
+    {# ── Live-Zusammenfassung ── #}
+    <div class="col-lg-4">
+      <aside class="bl-tile is-hero position-sticky" style="top: calc(var(--topbar-h) + 16px);" aria-labelledby="sum-title">
+        <div class="bl-tile-head">
+          <h2 class="bl-tile-title" id="sum-title">Zusammenfassung</h2>
+          <span class="bl-tile-icon">{{ ui.icon('contract') }}</span>
+        </div>
+        <div class="bl-stat-value"><span id="sum-price">–</span><span class="bl-stat-unit">CHF</span></div>
+        <div class="bl-stat-label" id="sum-type">Noch keine Vertragsart gewählt</div>
+        <ul class="bl-feed mt-4">
+          <li><span class="text-muted flex-grow-1">Laufzeit</span><span class="tabular" id="sum-duration">–</span></li>
+          <li><span class="text-muted flex-grow-1">Zeitraum</span><span class="tabular" id="sum-range">–</span></li>
+        </ul>
+        {% if not contract %}
+        <p class="small text-muted mt-3 mb-0">Nach dem Speichern folgt die Wahl der Zahlungsart.</p>
+        {% endif %}
+      </aside>
+    </div>
+  </div>
+</form>
 {% endblock %}
 
 {% block scripts %}
@@ -111,5 +150,22 @@ function calcEndDate() {
 
 typeSelect.addEventListener('change', calcEndDate);
 startDate.addEventListener('change', calcEndDate);
+
+// Live-Zusammenfassung (nur Anzeige, nutzt textContent)
+(function () {
+    const fmtChf = v => Number(v || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+    const fmtDate = s => s ? s.split('-').reverse().join('.') : '';
+    function updateSummary() {
+        const opt = typeSelect.options[typeSelect.selectedIndex];
+        const has = opt && opt.value;
+        document.getElementById('sum-price').textContent = has ? fmtChf(opt.dataset.price) : '–';
+        document.getElementById('sum-type').textContent = has ? opt.textContent.split(' – ')[0].trim() : 'Noch keine Vertragsart gewählt';
+        document.getElementById('sum-duration').textContent = has ? (opt.dataset.duration + ' Monate') : '–';
+        const range = startDate.value ? (fmtDate(startDate.value) + ' – ' + (endDate.value ? fmtDate(endDate.value) : 'offen')) : '–';
+        document.getElementById('sum-range').textContent = range;
+    }
+    [typeSelect, startDate, endDate].forEach(el => el.addEventListener('change', updateSummary));
+    updateSummary();
+})();
 </script>
 {% endblock %}

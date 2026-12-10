@@ -1,66 +1,154 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% block title %}Vertragsarten – Bodyline{% endblock %}
-{% block breadcrumb %}<li class="breadcrumb-item active">Vertragsarten</li>{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/contracts/">Verträge</a></li>
+<li class="breadcrumb-item active">Vertragsarten</li>
+{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">Vertragsarten</h2>
-    <a href="/contracts/types/new" class="btn btn-primary">&#x2795; Neue Vertragsart</a>
-</div>
+{% set n_active = types | selectattr('is_active') | list | length %}
+{% set n_abo = types | selectattr('is_abo') | list | length %}
+{% set n_punkte = types | selectattr('is_punktekarte') | list | length %}
 
-<div class="card border-0 shadow-sm">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-dark">
-                    <tr>
-                        <th>Name</th>
-                        <th>Typ</th>
-                        <th>Preis CHF</th>
-                        <th>Laufzeit</th>
-                        <th>Zeitfenster</th>
-                        <th>MwSt</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for t in types %}
-                    <tr>
-                        <td class="fw-semibold">{{ t.name }}</td>
-                        <td>
-                            {% if t.is_abo %}
-                            <span class="badge bg-primary">Abo</span>
-                            {% else %}
-                            <span class="badge bg-secondary">Einzel</span>
-                            {% endif %}
-                        </td>
-                        <td>{{ "%.2f"|format(t.price) }}</td>
-                        <td>{{ t.duration_months }} Monate</td>
-                        <td class="small text-muted">{{ t.time_from }} – {{ t.time_to }} Uhr</td>
-                        <td class="small">{{ t.vat_rate }}%</td>
-                        <td>
-                            {% if t.is_active %}
-                            <span class="badge bg-success">Aktiv</span>
-                            {% else %}
-                            <span class="badge bg-secondary">Inaktiv</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <a href="/contracts/types/{{ t.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F; Bearbeiten</a>
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="8" class="text-center text-muted py-5">
-                            Noch keine Vertragsarten angelegt.
-                            <a href="/contracts/types/new">Erste Vertragsart anlegen</a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
+{% call ui.page_head('Vertragsarten', eyebrow='Angebot', eyebrow_icon='layers',
+                     subtitle=(types | length) ~ ' Vertragsart' ~ ('' if types | length == 1 else 'en') ~ ' · ' ~ n_active ~ ' aktiv') %}
+  {% if current_user.role >= 2 %}
+  <form method="POST" action="/contracts/types/import-bodyline" class="d-inline"
+        onsubmit="return confirm('Bodyline-Preisliste übernehmen? Fehlende Vertragsarten werden angelegt, bestehende (gleiche Vertragsart-Nr.) bei Name, Laufzeit, Preis und Tarif-595-Art aktualisiert. Es wird nichts gelöscht.')">
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('download') }} Bodyline-Preisliste übernehmen</button>
+  </form>
+  {% endif %}
+  <a href="/contracts/types/new" class="btn btn-primary">{{ ui.icon('plus') }} Vertragsart erfassen</a>
+{% endcall %}
+
+{% if import_result %}
+<div class="alert alert-success d-flex gap-2" role="status">
+  {{ ui.icon('check-circle') }}
+  <div>Preisliste übernommen: {{ import_result.created }} neu, {{ import_result.updated }} aktualisiert, {{ import_result.unchanged }} unverändert.
+  Die Tarif-595-Zuordnung (Art, Lektionen) ist gesetzt; Mehrwertsteuer und Zeitfenster bitte bei Bedarf prüfen.</div>
 </div>
+{% endif %}
+
+{% if types %}
+<div class="bl-toolbar">
+  <div class="bl-search">
+    {{ ui.icon('search') }}
+    <input type="search" id="type-search" class="form-control" placeholder="Vertragsart suchen …" aria-label="Vertragsart suchen">
+  </div>
+  <div class="d-flex flex-wrap gap-2" role="group" aria-label="Nach Typ filtern">
+    <button type="button" class="bl-chip active" data-filter="" aria-pressed="true">Alle <span class="tabular">{{ types | length }}</span></button>
+    {% if n_abo %}<button type="button" class="bl-chip" data-filter="abo" aria-pressed="false">Abo <span class="tabular">{{ n_abo }}</span></button>{% endif %}
+    {% if types | length - n_abo %}<button type="button" class="bl-chip" data-filter="einzel" aria-pressed="false">Einzel <span class="tabular">{{ types | length - n_abo }}</span></button>{% endif %}
+    {% if n_punkte %}<button type="button" class="bl-chip" data-filter="punkte" aria-pressed="false">Punktekarte <span class="tabular">{{ n_punkte }}</span></button>{% endif %}
+    {% if types | length - n_active %}<button type="button" class="bl-chip" data-filter="inaktiv" aria-pressed="false">Inaktiv <span class="tabular">{{ types | length - n_active }}</span></button>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="bl-tile p-0">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle" id="types-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Typ</th>
+          <th>Laufzeit</th>
+          <th>Zeitfenster</th>
+          <th class="text-end">MwSt</th>
+          <th class="text-end">Preis</th>
+          <th>Status</th>
+          <th class="text-end"><span class="visually-hidden">Aktionen</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in types %}
+        {% set tags = ['abo' if t.is_abo else 'einzel'] + (['punkte'] if t.is_punktekarte else []) + ([] if t.is_active else ['inaktiv']) %}
+        <tr data-tags="{{ tags | join(' ') }}" data-search="{{ (t.name ~ ' ' ~ (t.description or '') ~ ' ' ~ (t.vertragsart_nr or '')) | lower }}">
+          <td>
+            <a href="/contracts/types/{{ t.id }}/edit" class="bl-person">
+              <span class="bl-tile-icon {{ 'is-info' if t.is_punktekarte else '' }}">{{ ui.icon('dumbbell' if t.is_punktekarte else 'contract') }}</span>
+              <span class="min-w-0">
+                <span class="bl-person-name d-block">{{ t.name }}</span>
+                {% if t.description %}<span class="bl-person-meta d-block text-truncate">{{ t.description }}</span>{% endif %}
+              </span>
+            </a>
+          </td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% if t.is_abo %}<span class="badge bg-primary">Abo</span>{% else %}<span class="badge bg-secondary">Einzel</span>{% endif %}
+              {% if t.is_punktekarte %}<span class="badge bg-info">{{ t.punkte_total }} Punkte</span>{% endif %}
+              {% if t.vertragsart_nr %}<span class="badge bg-secondary tabular" title="Vertragsart-Nr. laut Preisliste">Nr. {{ t.vertragsart_nr }}</span>{% endif %}
+              {% if t.tarif595_art %}<span class="badge bg-success" title="Über Tarif 595 abrechenbar">Tarif 595</span>{% endif %}
+            </div>
+          </td>
+          <td class="tabular">{{ t.duration_months }} Monat{{ '' if t.duration_months == 1 else 'e' }}</td>
+          <td class="small">
+            <span class="d-inline-flex align-items-center gap-1 text-muted">
+              {{ ui.icon('clock', 'bl-icon-sm') }}
+              {% if (t.time_from or '00:00') == '00:00' and (t.time_to or '23:59') == '23:59' %}ganztags{% else %}<span class="tabular">{{ t.time_from }} – {{ t.time_to }} Uhr</span>{% endif %}
+            </span>
+          </td>
+          <td class="text-end tabular small">{{ '%g' | format(t.vat_rate if t.vat_rate is not none else mwst_satz_normal) }} %</td>
+          <td class="text-end tabular fw-semibold">{{ t.price | chf }}</td>
+          <td>
+            {% if t.is_active %}<span class="bl-status is-success">Aktiv</span>{% else %}<span class="bl-status is-muted">Inaktiv</span>{% endif %}
+          </td>
+          <td class="text-end">
+            <a href="/contracts/types/{{ t.id }}/edit" class="bl-icon-btn" aria-label="{{ t.name }} bearbeiten" title="Bearbeiten">{{ ui.icon('edit') }}</a>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8">
+            {% call ui.empty('Noch keine Vertragsarten', 'Lege Abos, Punktekarten oder Tagespässe als Vertragsart an.', 'layers') %}
+              <a href="/contracts/types/new" class="btn btn-primary">{{ ui.icon('plus') }} Erste Vertragsart erfassen</a>
+            {% endcall %}
+          </td>
+        </tr>
+        {% endfor %}
+        <tr id="filter-empty" hidden>
+          <td colspan="8" class="text-center text-muted py-4">Keine Vertragsart passt zu Suche und Filter.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Suche + Typ-Chips: filtert die Zeilen clientseitig */
+(function () {
+  const input = document.getElementById('type-search');
+  const chips = document.querySelectorAll('.bl-chip[data-filter]');
+  const rows = document.querySelectorAll('#types-table tbody tr[data-tags]');
+  const none = document.getElementById('filter-empty');
+  if (!input) return;
+  let filter = '';
+
+  function apply() {
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach(r => {
+      const tags = r.dataset.tags.split(' ');
+      const ok = (!filter || tags.includes(filter)) && (!q || r.dataset.search.includes(q));
+      r.hidden = !ok;
+      if (ok) shown++;
+    });
+    none.hidden = shown > 0;
+  }
+
+  chips.forEach(chip => chip.addEventListener('click', () => {
+    filter = chip.dataset.filter;
+    chips.forEach(c => {
+      const on = c === chip;
+      c.classList.toggle('active', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    apply();
+  }));
+  input.addEventListener('input', apply);
+})();
+</script>
 {% endblock %}

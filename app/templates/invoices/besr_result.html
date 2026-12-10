@@ -1,100 +1,101 @@
 {% extends "base.html" %}
-{% block title %}BESR Import Ergebnis – Bodyline{% endblock %}
+{% import "_ui.html" as ui %}
+{% block title %}BESR-Import – Bodyline{% endblock %}
 {% block breadcrumb %}
-<li class="breadcrumb-item"><a href="/invoices/" class="text-decoration-none">Rechnungen</a></li>
-<li class="breadcrumb-item active">BESR Import</li>
+<li class="breadcrumb-item"><a href="/invoices/">Rechnungen</a></li>
+<li class="breadcrumb-item active">BESR-Import</li>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="fw-bold mb-0">BESR Import Ergebnis</h2>
-    <a href="/invoices/" class="btn btn-outline-secondary">Zurück zu Rechnungen</a>
-</div>
+{% set imported = matched | sum(attribute='payment.amount') if matched else 0 %}
+{% call ui.page_head('BESR-Import', eyebrow='Zahlungseingang', eyebrow_icon='database', subtitle='Ergebnis des Abgleichs') %}
+  <a href="/invoices/" class="btn btn-outline-secondary">{{ ui.icon('arrow-left') }} Zurück zu Rechnungen</a>
+{% endcall %}
 
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card border-success shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 text-success fw-bold">{{ matched|length }}</div>
-                <div class="text-muted">Zahlungen zugeordnet</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card border-warning shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 text-warning fw-bold">{{ unmatched|length }}</div>
-                <div class="text-muted">Nicht zugeordnet</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card border-info shadow-sm">
-            <div class="card-body text-center">
-                <div class="fs-2 text-info fw-bold">CHF {{ "%.2f"|format(matched|sum(attribute='payment.amount') if matched else 0) }}</div>
-                <div class="text-muted">Total importiert</div>
-            </div>
-        </div>
-    </div>
-</div>
+<div class="bl-bento bl-stagger">
 
-{% if matched %}
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header bg-success text-white fw-semibold">Zugeordnete Zahlungen</div>
-    <div class="card-body p-0">
-        <table class="table table-sm table-hover mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Mitglied</th>
-                    <th>Rechnungs-Nr</th>
-                    <th>Betrag CHF</th>
-                    <th>Datum</th>
-                    <th>Referenz-Nr</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for m in matched %}
-                <tr>
-                    <td>{{ m.member.full_name if m.member else '—' }}</td>
-                    <td><a href="/invoices/{{ m.invoice.id }}">{{ m.invoice.invoice_nr }}</a></td>
-                    <td class="text-success fw-bold">{{ "%.2f"|format(m.payment.amount) }}</td>
-                    <td class="small">{{ m.payment.value_date.strftime('%d.%m.%Y') if m.payment.value_date else '—' }}</td>
-                    <td class="small text-muted">{{ m.payment.reference_nr or '—' }}</td>
-                    <td><span class="badge bg-success">Importiert</span></td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% endif %}
+  {# ── Kennzahlen ── #}
+  <div class="bl-tile span-4">{{ ui.stat(matched | length, 'Zahlungen zugeordnet', 'check-circle', 'success') }}</div>
+  <div class="bl-tile span-4">{{ ui.stat(unmatched | length, 'Nicht zugeordnet', 'alert', 'warning' if unmatched else '') }}</div>
+  <div class="bl-tile span-4">{{ ui.stat(imported | chf(false), 'Total importiert', 'wallet', 'info', 'CHF') }}</div>
 
-{% if unmatched %}
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-warning fw-semibold">Nicht zugeordnete Zahlungen</div>
-    <div class="card-body p-0">
-        <table class="table table-sm mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Betrag CHF</th>
-                    <th>Datum</th>
-                    <th>Referenz-Nr</th>
-                    <th>Hinweis</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in unmatched %}
-                <tr>
-                    <td class="fw-bold">{{ "%.2f"|format(p.amount) }}</td>
-                    <td class="small">{{ p.value_date.strftime('%d.%m.%Y') if p.value_date else '—' }}</td>
-                    <td class="small text-muted">{{ p.reference_nr or '—' }}</td>
-                    <td><span class="badge bg-warning text-dark">Manuell zuordnen</span></td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+  {# ── Zugeordnete Zahlungen ── #}
+  {% if matched %}
+  <section class="bl-tile span-12 p-0" aria-labelledby="matched-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2">
+      <h2 class="bl-tile-title" id="matched-title">Zugeordnete Zahlungen</h2>
+      <span class="badge bg-success">{{ matched | length }}</span>
     </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Mitglied</th>
+            <th>Rechnungs-Nr.</th>
+            <th>Datum</th>
+            <th>Referenz-Nr.</th>
+            <th class="text-end">Betrag</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in matched %}
+          <tr>
+            <td>
+              {% if m.member %}
+              <a href="/members/{{ m.member.id }}" class="bl-person">{{ ui.avatar(m.member, 'sm') }}<span class="bl-person-name">{{ m.member.full_name }}</span></a>
+              {% else %}<span class="text-muted">–</span>{% endif %}
+            </td>
+            <td><a href="/invoices/{{ m.invoice.id }}" class="tabular">{{ m.invoice.invoice_nr }}</a></td>
+            <td class="tabular small">{{ m.payment.value_date.strftime('%d.%m.%Y') if m.payment.value_date else '–' }}</td>
+            <td class="tabular small text-muted">{{ m.payment.reference_nr or '–' }}</td>
+            <td class="text-end tabular fw-semibold text-success">{{ m.payment.amount | chf }}</td>
+            <td><span class="bl-status is-success">Importiert</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ── Nicht zugeordnete Zahlungen ── #}
+  {% if unmatched %}
+  <section class="bl-tile span-12 p-0" aria-labelledby="unmatched-title">
+    <div class="bl-tile-head px-4 pt-4 mb-2">
+      <h2 class="bl-tile-title" id="unmatched-title">Nicht zugeordnete Zahlungen</h2>
+      <span class="badge bg-warning">{{ unmatched | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Referenz-Nr.</th>
+            <th class="text-end">Betrag</th>
+            <th>Hinweis</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in unmatched %}
+          <tr>
+            <td class="tabular small">{{ p.value_date.strftime('%d.%m.%Y') if p.value_date else '–' }}</td>
+            <td class="tabular small text-muted">{{ p.reference_nr or '–' }}</td>
+            <td class="text-end tabular fw-semibold">{{ p.amount | chf }}</td>
+            <td><span class="bl-status is-warning">Manuell zuordnen</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if not matched and not unmatched %}
+  <section class="bl-tile span-12">
+    {{ ui.empty('Keine Zahlungen gefunden', 'Die BESR-Datei enthielt keine verwertbaren Zahlungen.', 'database') }}
+  </section>
+  {% endif %}
+
 </div>
-{% endif %}
 {% endblock %}
