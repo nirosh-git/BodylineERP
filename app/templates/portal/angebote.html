@@ -1,0 +1,38 @@
+{% extends "portal/base.html" %}
+{% block title %}Angebote – Bodyline{% endblock %}
+{% block content %}
+<a href="/portal/" class="btn btn-ghost">{{ ui.icon('arrow-left') }} Start</a>
+<h1 class="pt-h1">Angebote</h1>
+<p class="pt-muted">Wählen Sie ein Abo, einen Kurs oder eine Stempelkarte. Wir bestätigen Ihre Bestellung und schicken Ihnen die Rechnung – oder Sie bezahlen am Empfang.</p>
+{% for key, label, liste in gruppen %}
+<section class="pt-card">
+  <h2 class="pt-card-title">{{ label }}</h2>
+  <ul class="pt-list">
+    {% for t in liste %}
+    <li>
+      <a href="/portal/bestellen/{{ t.id }}" class="pt-row">
+        <span class="bl-tile-icon {{ 'is-success' if key == 'abo' else ('is-info' if key == 'kurs' else '') }}">{{ ui.icon('contract' if key == 'abo' else ('activity' if key == 'kurs' else 'card'), 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="fw-semibold d-block">{{ t.name }}</span>
+          <span class="small pt-muted">
+            {% if t.menge_frei %}Anzahl frei wählbar ({{ t.menge_min or 1 }}–{{ t.menge_max or 100 }}) · CHF {{ t.preis_pro_einheit | chf(false) }} pro Eintritt
+            {% elif t.is_punktekarte %}{{ t.punkte_total }} Eintritte
+            {% elif t.lektionen %}{{ t.lektionen }} Lektionen
+            {% elif t.duration_months %}{{ t.duration_months }} Monate{% endif %}
+            {% if t.description %}<br>{{ t.description }}{% endif %}
+          </span>
+        </span>
+        <span class="text-end">
+          {% if t.menge_frei %}<span class="small pt-muted d-block">ab</span><span class="fw-semibold tabular">{{ t.preis_fuer(t.menge_min or 1) | chf(false) }}</span>
+          {% else %}<span class="fw-semibold tabular">{{ t.price | chf(false) }}</span>{% endif %}
+          <span class="small pt-muted d-block">CHF</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<div class="pt-card"><p class="pt-muted mb-0">Zurzeit können keine Angebote online bestellt werden. Fragen Sie uns gerne am Empfang.</p></div>
+{% endfor %}
+{% endblock %}

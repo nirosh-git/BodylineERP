@@ -32,3 +32,7 @@ data/.secret_key
 # EBICS-Sidecar: Schlüssel (Keyrings) und PHP-Abhängigkeiten nie ins Repo
 ebics-sidecar/keyrings/
 ebics-sidecar/vendor/
+
+# Unterschriebene Verträge (Kundendaten)
+data/dokumente/
+data/pdf_cache/

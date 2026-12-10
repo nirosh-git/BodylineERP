@@ -177,7 +177,10 @@
                 <tbody>
                     {% for c in contracts %}
                     <tr>
-                        <td class="fw-semibold">{{ c.contract_type.name if c.contract_type else '–' }}</td>
+                        <td class="fw-semibold">
+                            <a href="/contracts/{{ c.id }}">{{ c.contract_type.name if c.contract_type else '–' }}</a>
+                            {% if c.id in dok_contract_ids %}<span class="text-success ms-1" title="Unterschriebener Vertrag abgelegt">{{ ui.icon('check-circle', 'bl-icon-sm', 'Unterschriebener Vertrag abgelegt') }}</span>{% endif %}
+                        </td>
                         <td class="small tabular text-nowrap">
                             {{ c.start_date.strftime('%d.%m.%Y') }} – {{ c.end_date.strftime('%d.%m.%Y') if c.end_date else 'unbefristet' }}
                         </td>
@@ -212,6 +215,12 @@
         {% endif %}
     </section>
 
+    {# ── Unterschriebene Verträge (Scan/Foto → PDF) ── #}
+    {% set dok_ziel = 'member' %}
+    {% set dok_contracts = contracts %}
+    {% set dok_preset = current_contract.id if current_contract else (contracts[0].id if contracts else None) %}
+    {% include "members/_dokumente.html" %}
+
     {# ── Krankenkasse (Tarif 595) ── #}
     {% set st = {'complete': ('Vollständig', 'is-success'), 'partial': ('Beleg möglich, XML unvollständig', 'is-warning'), 'missing': ('Unvollständig', 'is-danger')}[t595_status] %}
     <section class="bl-tile span-12" aria-labelledby="insurance-title">
@@ -219,6 +228,13 @@
             <h2 class="bl-tile-title" id="insurance-title">Krankenkasse · Tarif 595</h2>
             <div class="d-flex align-items-center gap-2">
                 <span class="bl-status {{ st[1] }}">{{ st[0] }}</span>
+                {% if t595_status != 'complete' %}
+                <form method="POST" action="/members/{{ member.id }}/portal/einladen" class="d-inline">
+                    <button type="submit" class="btn btn-outline-primary btn-sm" title="{{ 'E-Mail mit Link an ' ~ member.email if member.email else 'Link erstellen (keine E-Mail hinterlegt)' }}">
+                        {{ ui.icon('send', 'bl-icon-sm') }} Link zum Ergänzen senden
+                    </button>
+                </form>
+                {% endif %}
                 <a href="/members/{{ member.id }}/edit#insurance-title" class="bl-icon-btn" aria-label="Krankenkassen-Angaben bearbeiten">{{ ui.icon('edit') }}</a>
             </div>
         </div>
@@ -261,6 +277,48 @@
             {% endfor %}
         </ul>
         {% endif %}
+    </section>
+
+    {# ── Kundenportal ── #}
+    {% set portal_msg = request.query_params.get('portal_msg') %}
+    <section class="bl-tile span-12" aria-labelledby="portal-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title d-flex align-items-center gap-2" id="portal-title">Kundenportal
+                {% if portal_sitzungen %}<span class="bl-status is-success">Aktiv auf {{ portal_sitzungen | length }} Gerät{{ '' if portal_sitzungen | length == 1 else 'en' }}</span>
+                {% else %}<span class="bl-status is-muted">Nicht angemeldet</span>{% endif %}
+                {% if portal_anfragen %}<a href="/portal-anfragen" class="badge text-bg-warning text-decoration-none">{{ portal_anfragen }} offene Anfrage{{ '' if portal_anfragen == 1 else 'n' }}</a>{% endif %}
+            </h2>
+            <span class="bl-tile-icon is-info">{{ ui.icon('phone-pay') }}</span>
+        </div>
+        {% if portal_msg %}<div class="alert alert-success py-2 d-flex gap-2" role="status">{{ ui.icon('check-circle') }}<div>{{ portal_msg }}</div></div>{% endif %}
+        <div class="row g-4">
+            <div class="col-md-6">
+                <p class="small text-muted">Ausweis mit QR-Code, Trainingsplan, Abo, Rechnungen und Krankenkassen-Belege in einer App. Anmeldung ohne Passwort.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="POST" action="/members/{{ member.id }}/portal/qr"><button class="btn btn-primary btn-sm">{{ ui.icon('qr', 'bl-icon-sm') }} Anmelde-QR zeigen</button></form>
+                    <form method="POST" action="/members/{{ member.id }}/portal/einladen"><button class="btn btn-outline-secondary btn-sm">{{ ui.icon('send', 'bl-icon-sm') }} Einladung senden</button></form>
+                    <a href="/members/{{ member.id }}/training" class="btn btn-outline-secondary btn-sm">{{ ui.icon('dumbbell', 'bl-icon-sm') }} Trainingspläne</a>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <form method="POST" action="/members/{{ member.id }}/portal/qr-ersetzen" onsubmit="return confirm('Neuen QR-Ausweis erzeugen? Der bisherige Code (z. B. auf einem verlorenen Handy) funktioniert danach nicht mehr.')">
+                        <button class="btn btn-ghost btn-sm">{{ ui.icon('refresh', 'bl-icon-sm') }} QR-Ausweis ersetzen</button></form>
+                    {% if portal_sitzungen %}
+                    <form method="POST" action="/members/{{ member.id }}/portal/geraete-abmelden" onsubmit="return confirm('Alle Geräte dieses Kunden abmelden?')">
+                        <button class="btn btn-ghost btn-sm text-danger">{{ ui.icon('logout', 'bl-icon-sm') }} Alle Geräte abmelden</button></form>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="bl-tile-title mb-2">Vom Kunden geändert</div>
+                {% if portal_aenderungen %}
+                <ul class="list-unstyled small mb-0 d-grid gap-1">
+                    {% for a in portal_aenderungen %}
+                    <li><span class="text-muted tabular">{{ a.zeit.strftime('%d.%m.%Y') }}</span> · {{ a.feld | replace('_', ' ') | capitalize }}: <span class="text-muted">{{ a.alt or '–' }}</span> → <strong>{{ a.neu or '–' }}</strong></li>
+                    {% endfor %}
+                </ul>
+                {% else %}<p class="small text-muted mb-0">Noch keine Änderungen über das Portal.</p>{% endif %}
+            </div>
+        </div>
     </section>
 
     {# ── Rechnungen ── #}

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Training · {{ member.full_name }} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/members/">Mitglieder</a></li>
+<li class="breadcrumb-item"><a href="/members/{{ member.id }}">{{ member.full_name }}</a></li>
+<li class="breadcrumb-item active">Training</li>
+{% endblock %}
+
+{% macro meta(e) -%}
+{{ e.saetze }} × {{ e.wiederholungen or '–' }}
+{%- if e.gewicht_kg is not none %} · {{ kg(e.gewicht_kg) }} {{ 'Stufe' if e.uebung.geraet == 'Cardio' else 'kg' }}{% endif %}
+{%- if e.pause_s %} · Pause {{ e.pause_s }} s{% endif %}
+{%- endmacro %}
+
+{% block content %}
+{% call ui.page_head('Training', eyebrow=member.full_name, eyebrow_icon='dumbbell',
+                     subtitle='Trainingspläne und Trainings, die das Mitglied im Kundenportal erfasst hat. Nur Ansicht.') %}
+<a href="/members/{{ member.id }}" class="btn btn-ghost">{{ ui.icon('arrow-left', 'bl-icon-sm') }} Zum Mitglied</a>
+{% endcall %}
+
+<div class="bl-bento">
+  <section class="bl-tile span-4">{{ ui.stat(info.anzahl_plaene, 'Pläne', 'list') }}</section>
+  <section class="bl-tile span-4">{{ ui.stat(info.trainings_diesen_monat, 'Trainings diesen Monat', 'flame', 'success') }}</section>
+  <section class="bl-tile span-4">{{ ui.stat(info.letztes_training.strftime('%d.%m.%Y') if info.letztes_training else '–', 'Letztes Training', 'calendar', 'info') }}</section>
+
+  <section class="bl-tile span-7" aria-labelledby="tr-plaene">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="tr-plaene">Pläne</h2></div>
+    {% if not plaene %}
+    {{ ui.empty('Noch keine Trainingspläne', 'Das Mitglied kann Pläne im Kundenportal unter «Training» anlegen.', 'dumbbell') }}
+    {% endif %}
+    {% for p in plaene %}
+    <div class="{{ 'mt-4 pt-3 border-top' if not loop.first }}">
+      <h3 class="h5 d-flex align-items-center gap-2 mb-1">{{ p.name }}
+        {% if p.aktiv %}<span class="bl-status is-success">Aktiv</span>{% endif %}</h3>
+      <p class="text-muted small mb-2">{% if p.ziel %}{{ p.ziel }} · {% endif %}erstellt {{ p.erstellt_am.strftime('%d.%m.%Y') if p.erstellt_am else '–' }}</p>
+      {% for t in p.tage %}
+      <div class="mb-3">
+        <div class="fw-semibold">{{ t.name }}</div>
+        {% if t.eintraege %}
+        <ol class="bl-feed ps-0">
+          {% for e in t.eintraege %}
+          <li>
+            <span class="flex-grow-1 min-w-0">{{ e.uebung.name }}
+              <span class="text-muted small d-block">{{ e.uebung.muskelgruppe }} · {{ meta(e) }}{% if e.notiz %} · {{ e.notiz }}{% endif %}</span></span>
+          </li>
+          {% endfor %}
+        </ol>
+        {% else %}<p class="text-muted small mb-0">Keine Übungen</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="bl-tile span-5" aria-labelledby="tr-einheiten">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="tr-einheiten">Letzte Trainings</h2>
+      {% if einheiten %}<span class="badge bg-secondary">{{ einheiten | length }}</span>{% endif %}</div>
+    {% if not einheiten %}
+    {{ ui.empty('Noch keine Trainings', None, 'activity') }}
+    {% else %}
+    <ul class="bl-feed">
+      {% for e in einheiten %}
+      <li class="align-items-start">
+        <span class="flex-grow-1 min-w-0">
+          <span class="fw-semibold">{{ e.datum.strftime('%d.%m.%Y') }}</span>
+          <span class="text-muted">· {{ e.tag_name or 'Training' }}{% if e.plan_name %} ({{ e.plan_name }}){% endif %}</span>
+          <span class="d-block small text-muted tabular">
+            {% if e.dauer_min %}{{ e.dauer_min }} Min. · {% endif %}{{ e.saetze | length }} Sätze{% if e.volumen_kg %} · {{ kg(e.volumen_kg | round(0)) }} kg{% endif %}
+          </span>
+          {% set namen = e.saetze | map(attribute='uebung_name') | unique | list %}
+          <span class="d-block small text-muted">{{ namen | join(', ') }}</span>
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

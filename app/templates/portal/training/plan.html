@@ -1,0 +1,138 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}{{ plan.name }} – Training – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training', 'Training') }}
+
+<header class="tr-head">
+  <div class="min-w-0">
+    <h1 class="pt-h1 text-break">{{ plan.name }}</h1>
+    {% if plan.ziel %}<p class="pt-muted mb-0 mt-1">{{ plan.ziel }}</p>{% endif %}
+  </div>
+  {% if plan.aktiv %}<span class="tr-badge">Aktiv</span>{% endif %}
+</header>
+
+{{ tm.meldung_box(meldung) }}
+
+<div class="tr-actions">
+  {% if not plan.aktiv %}
+  <form method="POST" action="/portal/training/plan/{{ plan.id }}/aktiv">
+    <button type="submit" class="btn btn-primary">{{ ui.icon('check') }} Als aktiv markieren</button>
+  </form>
+  {% endif %}
+  <details class="tr-details tr-details-inline">
+    <summary class="btn btn-outline-secondary">{{ ui.icon('edit') }} Bearbeiten</summary>
+    <form method="POST" action="/portal/training/plan/{{ plan.id }}/bearbeiten" class="tr-form pt-card mt-2">
+      <label for="tr-p-name" class="form-label">Name</label>
+      <input id="tr-p-name" name="name" class="form-control" maxlength="80" required value="{{ plan.name }}" autocomplete="off">
+      <label for="tr-p-ziel" class="form-label mt-3">Ziel <span class="pt-muted">(optional)</span></label>
+      <input id="tr-p-ziel" name="ziel" class="form-control" maxlength="200" value="{{ plan.ziel or '' }}" autocomplete="off">
+      <button type="submit" class="btn btn-primary w-100 mt-3">Speichern</button>
+    </form>
+  </details>
+  <form method="POST" action="/portal/training/plan/{{ plan.id }}/duplizieren">
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('layers') }} Duplizieren</button>
+  </form>
+  <form method="POST" action="/portal/training/plan/{{ plan.id }}/loeschen"
+        onsubmit='return confirm({{ ("Plan «" ~ plan.name ~ "» löschen? Ihre absolvierten Trainings bleiben im Verlauf.") | tojson }})'>
+    <button type="submit" class="btn btn-outline-danger">{{ ui.icon('trash') }} Löschen</button>
+  </form>
+</div>
+
+{% for tag in plan.tage %}
+<section class="pt-card" id="tag-{{ tag.id }}" aria-labelledby="tag-titel-{{ tag.id }}">
+  <div class="tr-tag-head">
+    <h2 class="tr-h2 text-break" id="tag-titel-{{ tag.id }}">{{ tag.name }}</h2>
+    {% if naechster and naechster.id == tag.id and plan.aktiv %}<span class="tr-badge is-soft">Als Nächstes</span>{% endif %}
+  </div>
+
+  {% if tag.eintraege %}
+  <a href="/portal/training/tag/{{ tag.id }}/start" class="btn btn-primary w-100 mb-2">{{ ui.icon('flame') }} Training starten</a>
+  <ol class="pt-list tr-eintraege">
+    {% for e in tag.eintraege %}
+    <li id="e-{{ e.id }}" class="tr-eintrag">
+      <div class="tr-eintrag-main">
+        <a href="/portal/training/uebung/{{ e.uebung_id }}" class="tr-eintrag-name">{{ e.uebung.name }}</a>
+        <span class="d-block small pt-muted">{{ tm.eintrag_meta(e) }}</span>
+        {% if e.notiz %}<span class="d-block small tr-notiz">{{ e.notiz }}</span>{% endif %}
+      </div>
+      <div class="tr-eintrag-ctrl">
+        <form method="POST" action="/portal/training/eintrag/{{ e.id }}/hoch">
+          <button type="submit" class="tr-icon-btn" aria-label="{{ e.uebung.name }} nach oben verschieben" {{ 'disabled' if loop.first }}>
+            {{ ui.icon('chevron-down', 'tr-rot180') }}</button>
+        </form>
+        <form method="POST" action="/portal/training/eintrag/{{ e.id }}/runter">
+          <button type="submit" class="tr-icon-btn" aria-label="{{ e.uebung.name }} nach unten verschieben" {{ 'disabled' if loop.last }}>
+            {{ ui.icon('chevron-down') }}</button>
+        </form>
+        <button type="button" class="tr-icon-btn" data-bs-toggle="collapse" data-bs-target="#edit-{{ e.id }}"
+                aria-expanded="false" aria-controls="edit-{{ e.id }}" aria-label="{{ e.uebung.name }} bearbeiten">{{ ui.icon('edit') }}</button>
+      </div>
+      <div class="collapse tr-eintrag-form" id="edit-{{ e.id }}">
+        {% set cardio = e.uebung.geraet == 'Cardio' %}
+        <form method="POST" action="/portal/training/eintrag/{{ e.id }}/speichern" class="tr-form tr-grid-form">
+          <div>
+            <label class="form-label" for="s-{{ e.id }}">Sätze</label>
+            <input id="s-{{ e.id }}" name="saetze" type="number" inputmode="numeric" min="1" max="10" class="form-control" value="{{ e.saetze }}">
+          </div>
+          <div>
+            <label class="form-label" for="w-{{ e.id }}">{{ 'Dauer' if cardio else 'Wiederholungen' }}</label>
+            <input id="w-{{ e.id }}" name="wiederholungen" class="form-control" maxlength="20" value="{{ e.wiederholungen or '' }}" placeholder="{{ '10 Min' if cardio else '8–12' }}">
+          </div>
+          <div>
+            <label class="form-label" for="g-{{ e.id }}">{{ 'Stufe' if cardio else 'Gewicht (kg)' }}</label>
+            <input id="g-{{ e.id }}" name="gewicht" inputmode="decimal" class="form-control" value="{{ kg(e.gewicht_kg) }}" placeholder="–">
+          </div>
+          <div>
+            <label class="form-label" for="p-{{ e.id }}">Pause (s)</label>
+            <input id="p-{{ e.id }}" name="pause" type="number" inputmode="numeric" min="0" max="900" step="5" class="form-control" value="{{ e.pause_s if e.pause_s is not none else '' }}">
+          </div>
+          <div class="tr-span-2">
+            <label class="form-label" for="n-{{ e.id }}">Notiz</label>
+            <input id="n-{{ e.id }}" name="notiz" class="form-control" maxlength="300" value="{{ e.notiz or '' }}" placeholder="z. B. Sitzhöhe 4">
+          </div>
+          <button type="submit" class="btn btn-primary tr-span-2">Speichern</button>
+        </form>
+        <form method="POST" action="/portal/training/eintrag/{{ e.id }}/loeschen" class="mt-2"
+              onsubmit='return confirm({{ ("«" ~ e.uebung.name ~ "» aus " ~ tag.name ~ " entfernen?") | tojson }})'>
+          <button type="submit" class="btn btn-outline-danger w-100">{{ ui.icon('trash') }} Übung entfernen</button>
+        </form>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="pt-muted">Noch keine Übungen an diesem Tag.</p>
+  {% endif %}
+
+  <a href="/portal/training/tag/{{ tag.id }}/uebungen" class="btn btn-outline-secondary w-100 mt-2">{{ ui.icon('plus') }} Übung hinzufügen</a>
+
+  <details class="tr-details mt-2">
+    <summary class="btn btn-ghost w-100">Tag umbenennen oder entfernen</summary>
+    <form method="POST" action="/portal/training/tag/{{ tag.id }}/umbenennen" class="tr-form mt-2">
+      <label for="tn-{{ tag.id }}" class="form-label">Name des Trainingstags</label>
+      <div class="d-flex gap-2">
+        <input id="tn-{{ tag.id }}" name="name" class="form-control" maxlength="60" required value="{{ tag.name }}" autocomplete="off">
+        <button type="submit" class="btn btn-primary">Speichern</button>
+      </div>
+    </form>
+    <form method="POST" action="/portal/training/tag/{{ tag.id }}/loeschen" class="mt-2"
+          onsubmit='return confirm({{ ("«" ~ tag.name ~ "» mit allen Übungen entfernen?") | tojson }})'>
+      <button type="submit" class="btn btn-outline-danger w-100">{{ ui.icon('trash') }} {{ tag.name }} entfernen</button>
+    </form>
+  </details>
+</section>
+{% else %}
+<section class="pt-card tr-empty">
+  <span class="tr-empty-icon">{{ ui.icon('calendar') }}</span>
+  <h2 class="tr-h2">Noch keine Trainingstage</h2>
+  <p class="pt-muted">Legen Sie einen Trainingstag an, z. B. «Tag A», und fügen Sie dann Übungen hinzu.</p>
+</section>
+{% endfor %}
+
+<form method="POST" action="/portal/training/plan/{{ plan.id }}/tage">
+  <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('plus') }} Trainingstag hinzufügen</button>
+</form>
+{% endblock %}

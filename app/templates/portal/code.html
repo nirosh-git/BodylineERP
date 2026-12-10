@@ -1,0 +1,24 @@
+{% extends "portal/base.html" %}
+{% block title %}Code eingeben – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-login">
+  <a href="/portal/login" class="btn btn-ghost align-self-start mb-3">{{ ui.icon('arrow-left') }} Zurück</a>
+  <h1 class="pt-h1">Code eingeben</h1>
+  <p class="pt-muted mt-2 mb-4">
+    {% if email %}Wenn <strong>{{ email }}</strong> bei uns hinterlegt ist, haben wir Ihnen eben einen 6-stelligen Code geschickt.{% else %}Geben Sie Ihre E-Mail-Adresse und den Code aus unserer E-Mail ein.{% endif %}
+    Schauen Sie auch im Spam-Ordner nach.
+  </p>
+  {% if fehler %}<div class="pt-alert is-danger mb-3" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
+  <form method="POST" action="/portal/code">
+    {% if email %}<input type="hidden" name="email" value="{{ email }}">{% else %}
+    <label for="email" class="form-label">E-Mail-Adresse</label>
+    <input type="email" id="email" name="email" class="form-control mb-3" required autocomplete="email" inputmode="email" autocapitalize="off">
+    {% endif %}
+    <label for="code" class="form-label">Code</label>
+    <input type="text" id="code" name="code" class="form-control pt-code" required maxlength="7"
+           inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" {{ 'autofocus' if email }}>
+    <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('check') }} Anmelden</button>
+  </form>
+  <p class="pt-muted small mt-4">Dieses Gerät bleibt danach angemeldet. Sie können es jederzeit im Profil abmelden.</p>
+</div>
+{% endblock %}

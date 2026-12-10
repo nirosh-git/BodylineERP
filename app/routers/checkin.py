@@ -68,7 +68,7 @@ def check_member_access(member: Member, db: Session) -> dict:
         if ctype and ctype.is_punktekarte:
             pv = contract.punkte_verbleibend
             if pv is None:
-                pv = ctype.punkte_total
+                pv = contract.punkte_gesamt
             if pv <= 0:
                 result["messages"].append("Punktekarte abgelaufen")
                 continue
@@ -141,7 +141,7 @@ def _record_checkin(db: Session, member: Member, access: dict, method: str) -> C
     if contract and contract.contract_type and contract.contract_type.is_punktekarte:
         pv = contract.punkte_verbleibend
         if pv is None:
-            pv = contract.contract_type.punkte_total
+            pv = contract.punkte_gesamt
         contract.punkte_verbleibend = max(0, pv - 1)
         access["messages"] = [m for m in access["messages"] if "verbleibend" not in m]
         access["messages"].insert(0, f"{contract.punkte_verbleibend} Eintritte verbleibend")
@@ -159,7 +159,7 @@ def _contract_json(access: dict) -> dict:
     return {
         "contract_id": c.id if c else None,
         "contract_name": ct.name if ct else "",
-        "punkte_verbleibend": (c.punkte_verbleibend if c.punkte_verbleibend is not None else ct.punkte_total)
+        "punkte_verbleibend": (c.punkte_verbleibend if c.punkte_verbleibend is not None else c.punkte_gesamt)
         if ct and ct.is_punktekarte else None,
     }
 
@@ -186,10 +186,27 @@ async def checkin_scan(
     if not barcode:
         return JSONResponse({"status": "error", "message": "Kein Barcode eingegeben"})
 
+    # QR-Ausweis aus dem Kundenportal (BL1.<id>.<version>.<signatur>)
+    from app.services.portal_auth import qr_lesen, QR_PREFIX
+    member = None
+    qr = qr_lesen(barcode)
+    if qr:
+        member = db.query(Member).filter(Member.id == qr[0], Member.is_active == True).first()
+        if member and (member.qr_version or 1) != qr[1]:
+            return JSONResponse({
+                "status": "red",
+                "message": "Dieser QR-Ausweis wurde ersetzt. Bitte den aktuellen Ausweis in der App zeigen.",
+                "member_name": member.full_name, "photo_url": "", "details": [],
+            })
+    elif barcode.upper().startswith(QR_PREFIX + "."):
+        return JSONResponse({"status": "red", "message": "QR-Code ungültig",
+                             "member_name": "", "photo_url": "", "details": []})
+
     # Try to find member by kundennummer first
-    member = db.query(Member).filter(
-        Member.kundennummer == barcode, Member.is_active == True
-    ).first()
+    if not member:
+        member = db.query(Member).filter(
+            Member.kundennummer == barcode, Member.is_active == True
+        ).first()
 
     # Try by member id as fallback
     if not member:

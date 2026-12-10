@@ -1,0 +1,27 @@
+{% extends "portal/base.html" %}
+{% block title %}Anmelden – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-login">
+  <img src="/static/img/logo.svg" alt="" width="56" height="56" class="mb-4">
+  <h1 class="pt-h1">Willkommen</h1>
+  <p class="pt-muted mt-2 mb-4">Melden Sie sich mit der E-Mail-Adresse an, die Sie im Studio angegeben haben. Ein Passwort brauchen Sie nicht.</p>
+
+  {% if ohne_mail %}
+  <div class="pt-alert mb-3" role="alert">{{ ui.icon('info') }}
+    <div>Die Anmeldung per E-Mail ist im Studio noch nicht eingerichtet. Am Empfang bekommen Sie einen QR-Code: mit der Handykamera scannen, und Sie sind angemeldet.</div>
+  </div>
+  {% endif %}
+  {% if fehler %}<div class="pt-alert is-danger mb-3" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
+
+  <form method="POST" action="/portal/login" novalidate>
+    <label for="email" class="form-label">E-Mail-Adresse</label>
+    <input type="email" id="email" name="email" class="form-control" value="{{ email }}" required
+           autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" autofocus>
+    <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('mail') }} Code per E-Mail senden</button>
+  </form>
+  <a href="/portal/code" class="btn btn-ghost w-100 mt-2">Ich habe schon einen Code</a>
+
+  <div class="pt-muted small mt-4 d-flex gap-2">{{ ui.icon('qr', 'bl-icon-sm') }}
+    <span>Im Studio? Lassen Sie sich am Empfang den Anmelde-QR-Code zeigen.</span></div>
+</div>
+{% endblock %}

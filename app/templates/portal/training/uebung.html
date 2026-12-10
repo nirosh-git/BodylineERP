@@ -1,0 +1,59 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}{{ uebung.name }} – Training – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training/verlauf', 'Verlauf') }}
+<header class="tr-head">
+  <div class="min-w-0">
+    <h1 class="pt-h1 text-break">{{ uebung.name }}</h1>
+    <p class="pt-muted mb-0 mt-1">{{ uebung.muskelgruppe }} · {{ uebung.geraet }}{% if uebung.ist_eigen %} · eigene Übung{% endif %}</p>
+  </div>
+</header>
+{{ tm.meldung_box(meldung) }}
+
+{% if uebung.anleitung %}
+<section class="pt-card">
+  <h2 class="pt-card-title">Ausführung</h2>
+  <p class="mb-0">{{ uebung.anleitung }}</p>
+</section>
+{% endif %}
+
+<section class="pt-card" aria-labelledby="tr-fort-titel">
+  {% set einheit_txt = 'kg' if mit_gewicht else 'Wdh.' %}
+  <h2 class="pt-card-title" id="tr-fort-titel">Fortschritt <span>{{ 'Bestes Gewicht' if mit_gewicht else 'Beste Wiederholungen' }}</span></h2>
+  {% if not punkte %}
+  <p class="pt-muted mb-0">Diese Übung haben Sie noch nicht trainiert.</p>
+  {% else %}
+  {% if linie %}
+  {% set wert_a = erster.gewicht if mit_gewicht else erster.wdh %}
+  {% set wert_b = letzter.gewicht if mit_gewicht else letzter.wdh %}
+  <figure class="tr-spark">
+    <svg viewBox="0 0 {{ linie.breite }} {{ linie.hoehe }}" preserveAspectRatio="none" role="img"
+         aria-label="Verlauf über {{ punkte | length }} Trainings: von {{ kg(wert_a) or '0' }} auf {{ kg(wert_b) or '0' }} {{ einheit_txt }}">
+      <polyline points="{{ linie.punkte }}" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="{{ linie.letzter[0] }}" cy="{{ linie.letzter[1] }}" r="3.5" fill="currentColor"/>
+    </svg>
+    <figcaption class="small pt-muted tabular d-flex justify-content-between">
+      <span>{{ tm.datum(erster.datum) }}</span><span>Min. {{ kg(linie.min) }} · Max. {{ kg(linie.max) }} {{ einheit_txt }}</span><span>{{ tm.datum(letzter.datum) }}</span>
+    </figcaption>
+  </figure>
+  {% endif %}
+  <ul class="pt-list">
+    {% for p in punkte %}
+    <li>
+      <a href="/portal/training/einheit/{{ p.einheit_id }}" class="pt-row">
+        <span class="flex-grow-1 tabular">{{ tm.datum(p.datum) }}</span>
+        <span class="fw-semibold tabular">
+          {% if p.gewicht %}{{ kg(p.gewicht) }} kg{% if p.wdh %} × {{ p.wdh }}{% endif %}{% elif p.wdh %}{{ p.wdh }} Wdh.{% else %}–{% endif %}
+        </span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

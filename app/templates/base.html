@@ -107,7 +107,7 @@
     {{ dock_item('/contracts/', 'contract', 'Abos', path.startswith('/contracts')) }}
     {{ dock_item('/invoices/', 'receipt', 'Rechnungen', path.startswith('/invoices'), 'optional') }}
     <span class="bl-dock-sep" aria-hidden="true"></span>
-    <button type="button" class="bl-dock-item {{ 'active' if path.startswith('/reports') or path.startswith('/system') or path.startswith('/finanzen') or path.startswith('/tarif595') or path.startswith('/buchhaltung') or path.startswith('/bank') }}"
+    <button type="button" class="bl-dock-item {{ 'active' if path.startswith('/reports') or path.startswith('/system') or path.startswith('/finanzen') or path.startswith('/tarif595') or path.startswith('/buchhaltung') or path.startswith('/bank') or path.startswith('/portal-anfragen') }}"
             data-bs-toggle="modal" data-bs-target="#launcher">
         {{ ui.icon('grid') }}<span>Alle</span>
     </button>
@@ -138,6 +138,8 @@
                     {{ app_tile('/contracts/new', 'plus', 'Abo verkaufen', 'Vertrag abschliessen', 'violet') }}
                     {{ app_tile('/contracts/', 'contract', 'Abos', 'Laufende Verträge', 'violet') }}
                     {{ app_tile('/contracts/types', 'layers', 'Abo-Arten', 'Tarife & Karten', 'violet') }}
+                    {% set pa_offen = portal_anfragen_offen() %}
+                    {{ app_tile('/portal-anfragen', 'phone-pay', 'Portal-Anfragen', (pa_offen ~ ' offen') if pa_offen else 'Bestellungen aus der App', 'warning' if pa_offen else 'violet') }}
                     <div class="bl-launcher-group bl-tile-title">Finanzen</div>
                     {{ app_tile('/invoices/', 'receipt', 'Rechnungen', 'QR-Rechnungen', 'info') }}
                     {{ app_tile('/reports/debtors', 'wallet', 'Debitoren', 'Offene Posten', 'danger') }}
@@ -198,6 +200,8 @@
   {"g": "Seiten", "t": "Mitglieder", "i": "users", "u": "/members/", "k": "adresskartei kunden"},
   {"g": "Seiten", "t": "Abos", "i": "contract", "u": "/contracts/", "k": "abos vertraege"},
   {"g": "Seiten", "t": "Abo-Arten", "i": "layers", "u": "/contracts/types", "k": "abo typen karten tarife"},
+  {"g": "Seiten", "t": "Portal-Anfragen", "s": "Bestellungen und Änderungen aus der Kunden-App", "i": "phone-pay", "u": "/portal-anfragen", "k": "portal app bestellung anfrage timestop kuendigung kunde"},
+  {"g": "Aktionen", "t": "Kundenportal öffnen", "s": "So sieht es der Kunde", "i": "external", "u": "/portal/login", "k": "portal app kunde pwa"},
   {"g": "Seiten", "t": "Rechnungen", "i": "receipt", "u": "/invoices/", "k": "rechnungen faktura"},
   {"g": "Seiten", "t": "Debitoren", "i": "wallet", "u": "/reports/debtors", "k": "offene posten mahnung"},
   {"g": "Finanzen", "t": "Tarif-595-Belege", "s": "Rückforderungsbelege Krankenkasse", "i": "check-circle", "u": "/tarif595/", "k": "tarif 595 krankenkasse rueckforderung beleg versicherung"},

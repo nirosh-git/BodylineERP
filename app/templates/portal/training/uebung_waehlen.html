@@ -1,0 +1,104 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}Übung hinzufügen – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training/plan/' ~ tag.plan_id ~ '#tag-' ~ tag.id, tag.plan.name) }}
+<h1 class="pt-h1">Übung hinzufügen</h1>
+<p class="pt-muted mb-0">zu <strong>{{ tag.name }}</strong></p>
+{{ tm.meldung_box(meldung) }}
+
+<div class="tr-filter" data-tr-filter>
+  <label for="tr-suche" class="visually-hidden">Übung suchen</label>
+  <div class="bl-search">
+    {{ ui.icon('search') }}
+    <input id="tr-suche" type="search" class="form-control" placeholder="Übung suchen …" autocomplete="off" data-tr-suche>
+  </div>
+  <div class="tr-chips" role="radiogroup" aria-label="Nach Muskelgruppe filtern">
+    <input type="radio" class="btn-check" name="tr-gruppe" id="tr-g-alle" value="" checked data-tr-gruppe>
+    <label class="tr-chip" for="tr-g-alle">Alle</label>
+    {% for g in muskelgruppen %}
+    <input type="radio" class="btn-check" name="tr-gruppe" id="tr-g-{{ loop.index }}" value="{{ g }}" data-tr-gruppe>
+    <label class="tr-chip" for="tr-g-{{ loop.index }}">{{ g }}</label>
+    {% endfor %}
+  </div>
+</div>
+
+<section class="pt-card" aria-label="Übungen">
+  <ul class="pt-list tr-katalog" data-tr-liste>
+    {% for u in uebungen %}
+    <li data-name="{{ (u.name ~ ' ' ~ u.geraet ~ ' ' ~ u.muskelgruppe) | lower }}" data-gruppe="{{ u.muskelgruppe }}">
+      <div class="flex-grow-1 min-w-0">
+        <span class="d-block fw-semibold">{{ u.name }}{% if u.ist_eigen %} <span class="tr-badge is-soft">Eigene</span>{% endif %}</span>
+        <span class="d-block small pt-muted">{{ u.muskelgruppe }} · {{ u.geraet }}{% if u.id in im_tag %} · bereits im Tag{% endif %}</span>
+        {% if u.anleitung %}
+        <details class="tr-anleitung">
+          <summary>Ausführung</summary>
+          <p class="small mb-0">{{ u.anleitung }}</p>
+        </details>
+        {% endif %}
+      </div>
+      <form method="POST" action="/portal/training/tag/{{ tag.id }}/uebungen">
+        <input type="hidden" name="uebung_id" value="{{ u.id }}">
+        <button type="submit" class="tr-icon-btn is-primary" aria-label="{{ u.name }} hinzufügen">{{ ui.icon('plus') }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="pt-muted mb-0 d-none" data-tr-leer role="status">Keine passende Übung gefunden. Legen Sie unten eine eigene an.</p>
+</section>
+
+<section class="pt-card" aria-labelledby="tr-eigene-titel">
+  <h2 class="pt-card-title" id="tr-eigene-titel">Eigene Übung anlegen</h2>
+  <p class="pt-muted small">Nur für Sie sichtbar. Sie wird direkt zu {{ tag.name }} hinzugefügt.</p>
+  <form method="POST" action="/portal/training/tag/{{ tag.id }}/eigene-uebung" class="tr-form">
+    <label for="tr-e-name" class="form-label">Name</label>
+    <input id="tr-e-name" name="name" class="form-control" maxlength="100" required autocomplete="off" data-tr-eigen-name>
+    <div class="tr-grid-form mt-3">
+      <div>
+        <label for="tr-e-gruppe" class="form-label">Muskelgruppe</label>
+        <select id="tr-e-gruppe" name="muskelgruppe" class="form-select" required>
+          {% for g in muskelgruppen %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="tr-e-geraet" class="form-label">Gerätetyp</label>
+        <select id="tr-e-geraet" name="geraet" class="form-select" required>
+          {% for g in geraete %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <label for="tr-e-anl" class="form-label mt-3">Ausführung <span class="pt-muted">(optional)</span></label>
+    <textarea id="tr-e-anl" name="anleitung" class="form-control" rows="2" maxlength="500"></textarea>
+    <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('plus') }} Anlegen und hinzufügen</button>
+  </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var suche = document.querySelector('[data-tr-suche]');
+  var gruppen = document.querySelectorAll('[data-tr-gruppe]');
+  var items = document.querySelectorAll('[data-tr-liste] > li');
+  var leer = document.querySelector('[data-tr-leer]');
+  var eigen = document.querySelector('[data-tr-eigen-name]');
+  function filtern() {
+    var q = (suche.value || '').trim().toLowerCase();
+    var g = (document.querySelector('[data-tr-gruppe]:checked') || {}).value || '';
+    var sichtbar = 0;
+    items.forEach(function (li) {
+      var ok = (!g || li.dataset.gruppe === g) && (!q || q.split(/\s+/).every(function (w) { return li.dataset.name.indexOf(w) >= 0; }));
+      li.hidden = !ok;
+      if (ok) sichtbar++;
+    });
+    leer.classList.toggle('d-none', sichtbar > 0);
+    if (eigen && !eigen.dataset.angefasst) eigen.value = suche.value;
+  }
+  if (eigen) eigen.addEventListener('input', function () { eigen.dataset.angefasst = '1'; });
+  suche.addEventListener('input', filtern);
+  gruppen.forEach(function (r) { r.addEventListener('change', filtern); });
+})();
+</script>
+{% endblock %}

@@ -12,7 +12,7 @@ import sys
 from app.database import engine, Base, get_db
 from app.models import *  # noqa: F401 - import all models for table creation
 from app.auth import get_current_user_optional
-from app.routers import auth, members, contracts, checkin, invoices, reports, system, finanzen, tarif595, buchhaltung, bank
+from app.routers import auth, members, contracts, checkin, invoices, reports, system, finanzen, tarif595, buchhaltung, bank, vertragsdokumente, portal, portal_staff, portal_training, training_staff
 
 
 def _get_base_dir():
@@ -72,6 +72,13 @@ async def lifespan(app: FastAPI):
         except Exception:
             import logging
             logging.getLogger(__name__).exception("Buchhaltung-Setup fehlgeschlagen")
+            _db.rollback()
+        try:
+            from app.services.training import katalog_sicherstellen
+            katalog_sicherstellen(_db)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Übungskatalog konnte nicht angelegt werden")
             _db.rollback()
     finally:
         _db.close()
@@ -158,6 +165,11 @@ app.include_router(finanzen.router)
 app.include_router(tarif595.router)
 app.include_router(buchhaltung.router)
 app.include_router(bank.router)
+app.include_router(vertragsdokumente.router)
+app.include_router(portal.router)
+app.include_router(portal_staff.router)
+app.include_router(portal_training.router)
+app.include_router(training_staff.router)
 
 
 @app.get("/", response_class=HTMLResponse)

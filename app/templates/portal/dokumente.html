@@ -1,0 +1,66 @@
+{% extends "portal/base.html" %}
+{% block title %}Dokumente – Bodyline{% endblock %}
+{% block content %}
+<h1 class="pt-h1">Dokumente</h1>
+
+<section class="pt-card">
+  <h2 class="pt-card-title">Rechnungen</h2>
+  {% if rechnungen %}
+  <ul class="pt-list">
+    {% for r in rechnungen %}
+    {% set offen = (r.total or 0) - (r.paid_amount or 0) %}
+    <li>
+      <a href="/portal/rechnungen/{{ r.id }}.pdf" target="_blank" rel="noopener" class="pt-row">
+        <span class="bl-tile-icon {{ 'is-success' if r.status == 'paid' else ('is-danger' if r.status == 'overdue' else 'is-info') }}">{{ ui.icon('receipt', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="fw-semibold d-block">Rechnung {{ r.invoice_nr }}</span>
+          <span class="small pt-muted">{{ r.date.strftime('%d.%m.%Y') }} · CHF {{ r.total | chf(false) }}{% if offen > 0.004 and r.due_date %} · fällig {{ r.due_date.strftime('%d.%m.%Y') }}{% endif %}</span>
+        </span>
+        {{ ui.invoice_status(r.status) }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="small pt-muted mt-2 mb-0">Offene Rechnungen enthalten einen QR-Einzahlungsschein: in der Banking-App scannen.</p>
+  {% else %}<p class="pt-muted mb-0">Keine Rechnungen.</p>{% endif %}
+</section>
+
+<section class="pt-card">
+  <h2 class="pt-card-title">Rückforderungsbelege Krankenkasse</h2>
+  {% if belege %}
+  <ul class="pt-list">
+    {% for b in belege %}
+    <li>
+      <a href="/portal/belege/{{ b.id }}.pdf" target="_blank" rel="noopener" class="pt-row">
+        <span class="bl-tile-icon is-success">{{ ui.icon('download', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="fw-semibold d-block">Beleg Nr. {{ b.invoice_no }}</span>
+          <span class="small pt-muted">{{ b.created_at.strftime('%d.%m.%Y') if b.created_at else '' }}{% if b.amount %} · CHF {{ b.amount | chf(false) }}{% endif %}</span>
+        </span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="small pt-muted mt-2 mb-0">Reichen Sie den Beleg bei Ihrer Krankenkasse ein, z. B. über deren App.</p>
+  {% else %}<p class="pt-muted mb-0">Noch keine Belege. Wir erstellen sie, sobald Ihr Abo bezahlt ist und Ihre Krankenkassen-Angaben vollständig sind.</p>{% endif %}
+</section>
+
+{% if vertraege_pdf %}
+<section class="pt-card">
+  <h2 class="pt-card-title">Unterschriebene Verträge</h2>
+  <ul class="pt-list">
+    {% for d in vertraege_pdf %}
+    <li>
+      <a href="/portal/vertraege/{{ d.id }}.pdf" target="_blank" rel="noopener" class="pt-row">
+        <span class="bl-tile-icon">{{ ui.icon('contract', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1 min-w-0"><span class="fw-semibold d-block">{{ d.bezeichnung }}</span>
+          <span class="small pt-muted">{% if d.unterschrieben_am %}Unterschrieben {{ d.unterschrieben_am.strftime('%d.%m.%Y') }}{% endif %}</span></span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

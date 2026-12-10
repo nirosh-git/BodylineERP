@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% block title %}Anmelden – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-login">
+  <img src="/static/img/logo.svg" alt="" width="56" height="56" class="mb-4">
+  <h1 class="pt-h1">Hallo {{ person.vorname or person.full_name if person else '' }}</h1>
+  <p class="pt-muted mt-2 mb-4">
+    {% if zweck == 'einladung' %}Bitte ergänzen Sie Ihre Angaben für die Krankenkasse. Es dauert eine Minute.
+    {% else %}Tippen Sie auf «Weiter», um sich im Bodyline-Kundenportal anzumelden.{% endif %}
+  </p>
+  <form method="POST" action="/portal/l/{{ token }}">
+    <button type="submit" class="btn btn-primary w-100">{{ ui.icon('arrow-right') }} Weiter</button>
+  </form>
+  <p class="pt-muted small mt-4">Tipp: Speichern Sie die App danach auf dem Home-Bildschirm – dann haben Sie Ihren Ausweis immer dabei.</p>
+</div>
+{% endblock %}

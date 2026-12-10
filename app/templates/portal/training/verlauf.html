@@ -1,0 +1,55 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}Verlauf – Training – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training', 'Training') }}
+<h1 class="pt-h1">Verlauf</h1>
+{{ tm.meldung_box(meldung) }}
+
+{% if not einheiten %}
+<section class="pt-card tr-empty">
+  <span class="tr-empty-icon">{{ ui.icon('chart') }}</span>
+  <h2 class="tr-h2">Noch keine Trainings</h2>
+  <p class="pt-muted">Sobald Sie ein Training abschliessen, sehen Sie hier Ihre Einheiten und Fortschritte pro Übung.</p>
+  <a href="/portal/training" class="btn btn-primary w-100">{{ ui.icon('flame') }} Training starten</a>
+</section>
+{% else %}
+<section class="pt-card" aria-labelledby="tr-ue-titel">
+  <h2 class="pt-card-title" id="tr-ue-titel">Fortschritt pro Übung</h2>
+  <ul class="pt-list">
+    {% for u in uebungen %}
+    <li>
+      <a href="/portal/training/uebung/{{ u.uebung_id }}" class="pt-row">
+        <span class="tr-row-icon">{{ ui.icon('trend') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="d-block fw-semibold text-truncate">{{ u.name }}</span>
+          <span class="d-block small pt-muted tabular">{{ u.anzahl }}× trainiert · zuletzt {{ tm.datum(u.letztes) }}</span>
+        </span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="pt-card" aria-labelledby="tr-einh-titel">
+  <h2 class="pt-card-title" id="tr-einh-titel">Trainings <span class="tabular">{{ einheiten | length }}</span></h2>
+  <ul class="pt-list">
+    {% for e in einheiten %}
+    <li>
+      <a href="/portal/training/einheit/{{ e.id }}" class="pt-row">
+        <span class="tr-datum" aria-hidden="true"><span>{{ e.datum.day }}</span><small>{{ e.datum.strftime('%m.%y') }}</small></span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="d-block fw-semibold text-truncate">{{ e.tag_name or 'Training' }}{% if e.plan_name %} · {{ e.plan_name }}{% endif %}</span>
+          <span class="d-block small pt-muted tabular"><span class="visually-hidden">{{ tm.datum(e.datum) }} · </span>{{ tm.dauer(e.dauer_min) }} · {{ e.saetze | length }} Sätze{% if e.volumen_kg %} · {{ kg(e.volumen_kg | round(0)) }} kg bewegt{% endif %}</span>
+        </span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

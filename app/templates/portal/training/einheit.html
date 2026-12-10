@@ -1,0 +1,46 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}Training vom {{ tm.datum(einheit.datum) }} – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training/verlauf', 'Verlauf') }}
+<header class="tr-head">
+  <div class="min-w-0">
+    <h1 class="pt-h1 text-break">{{ einheit.tag_name or 'Training' }}</h1>
+    <p class="pt-muted mb-0 mt-1">{{ einheit.datum | datum_lang }}{% if einheit.plan_name %} · {{ einheit.plan_name }}{% endif %}</p>
+  </div>
+</header>
+{{ tm.meldung_box(meldung) }}
+
+<section class="pt-card is-hero">
+  <div class="tr-stats mt-0">
+    <div><span class="tr-stat-zahl tabular">{{ tm.dauer(einheit.dauer_min) }}</span><span class="pt-muted">Dauer</span></div>
+    <div><span class="tr-stat-zahl tabular">{{ einheit.saetze | length }}</span><span class="pt-muted">Sätze</span></div>
+    <div><span class="tr-stat-zahl tabular">{{ kg(einheit.volumen_kg | round(0)) or '0' }}</span><span class="pt-muted">kg bewegt</span></div>
+  </div>
+</section>
+
+{% for g in gruppen %}
+<section class="pt-card" aria-labelledby="g-{{ loop.index }}">
+  <h2 class="tr-h2 mb-2" id="g-{{ loop.index }}">
+    {% if g.uebung_id %}<a href="/portal/training/uebung/{{ g.uebung_id }}" class="tr-eintrag-name">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}
+  </h2>
+  <table class="tr-tabelle">
+    <thead><tr><th scope="col">Satz</th><th scope="col">Gewicht</th><th scope="col">Wdh.</th></tr></thead>
+    <tbody>
+      {% for s in g.saetze %}
+      <tr><td class="tabular">{{ s.satz_nr }}</td>
+          <td class="tabular">{{ (kg(s.gewicht_kg) ~ ' kg') if s.gewicht_kg is not none else '–' }}</td>
+          <td class="tabular">{{ s.wiederholungen if s.wiederholungen is not none else '–' }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+
+<form method="POST" action="/portal/training/einheit/{{ einheit.id }}/loeschen"
+      onsubmit='return confirm({{ "Dieses Training aus dem Verlauf löschen?" | tojson }})'>
+  <button type="submit" class="btn btn-outline-danger w-100">{{ ui.icon('trash') }} Training löschen</button>
+</form>
+{% endblock %}

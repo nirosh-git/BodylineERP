@@ -1,0 +1,36 @@
+{% extends "portal/base.html" %}
+{% block title %}Meine Anfragen – Bodyline{% endblock %}
+{% block content %}
+<a href="/portal/" class="btn btn-ghost">{{ ui.icon('arrow-left') }} Start</a>
+<h1 class="pt-h1">Meine Anfragen</h1>
+{% if neu %}<div class="pt-alert is-ok" role="status">{{ ui.icon('check-circle') }}<div>Danke! Wir haben Ihre Anfrage erhalten und melden uns.</div></div>{% endif %}
+<section class="pt-card">
+  {% if anfragen %}
+  <ul class="pt-list">
+    {% for a in anfragen %}
+    {% set st = {'offen': ('In Bearbeitung', 'is-warning'), 'erledigt': ('Erledigt', 'is-success'), 'abgelehnt': ('Abgelehnt', 'is-danger'), 'zurueckgezogen': ('Zurückgezogen', 'is-muted')}[a.status] %}
+    <li class="align-items-start">
+      <div class="flex-grow-1 min-w-0">
+        <div class="d-flex justify-content-between gap-2"><strong>
+          {% if a.typ == 'bestellung' %}{{ typen[a.contract_type_id].name if a.contract_type_id in typen else 'Bestellung' }}{% if a.menge %} · {{ a.menge }} Eintritte{% endif %}
+          {% else %}{{ arten.get(a.art, 'Änderung') }}{% endif %}</strong>
+          <span class="bl-status {{ st[1] }}">{{ st[0] }}</span></div>
+        <div class="small pt-muted">
+          {{ a.erstellt_am.strftime('%d.%m.%Y') }}
+          {% if a.typ == 'bestellung' %}{% if a.preis is not none %} · CHF {{ a.preis | chf(false) }}{% endif %}{% if a.start %} · Start {{ a.start.strftime('%d.%m.%Y') }}{% endif %}
+          {% else %}{% if a.contract_id in vertraege and vertraege[a.contract_id].contract_type %} · {{ vertraege[a.contract_id].contract_type.name }}{% endif %}
+            {% if a.start %} · {{ a.start.strftime('%d.%m.%Y') }}{% if a.bis %} – {{ a.bis.strftime('%d.%m.%Y') }}{% endif %}{% endif %}{% endif %}
+        </div>
+        {% if a.antwort %}<div class="small mt-1">{{ ui.icon('mail', 'bl-icon-sm') }} {{ a.antwort }}</div>{% endif %}
+        {% if a.status == 'offen' %}
+        <form method="POST" action="/portal/anfragen/{{ a.id }}/zurueckziehen" class="mt-1">
+          <button type="submit" class="btn btn-ghost btn-sm px-0">Zurückziehen</button>
+        </form>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="pt-muted mb-0">Keine Anfragen.</p>{% endif %}
+</section>
+{% endblock %}

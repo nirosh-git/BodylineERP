@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Portal-Anfragen – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Portal-Anfragen</li>{% endblock %}
+{% block content %}
+{{ ui.page_head('Portal-Anfragen', 'Kundenportal', 'Bestellungen und Änderungswünsche, die Kunden in der App erfasst haben.', 'phone-pay') }}
+<ul class="nav nav-pills bl-subnav mb-3">
+  {% for key, label in [('offen', 'Offen'), ('erledigt', 'Erledigt'), ('abgelehnt', 'Abgelehnt'), ('alle', 'Alle')] %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if status == key }}" href="/portal-anfragen?status={{ key }}">{{ label }}{% if key in zaehler %} <span class="badge bg-secondary">{{ zaehler[key] }}</span>{% endif %}</a></li>
+  {% endfor %}
+</ul>
+
+{% if anfragen %}
+<div class="d-grid gap-3">
+{% for a in anfragen %}
+{% set m = mitglieder.get(a.member_id) %}
+{% set t = typen.get(a.contract_type_id) %}
+{% set v = vertraege.get(a.contract_id) %}
+<section class="bl-tile">
+  <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+    <div class="min-w-0">
+      <div class="bl-eyebrow">{{ ui.icon('send' if a.typ == 'bestellung' else 'edit', 'bl-icon-sm') }}
+        {{ 'Bestellung' if a.typ == 'bestellung' else arten.get(a.art, 'Änderung') }} · {{ a.erstellt_am.strftime('%d.%m.%Y %H:%M') }}</div>
+      <h2 class="h5 mb-1">{% if m %}<a href="/members/{{ m.id }}">{{ m.full_name }}</a>{% else %}Mitglied #{{ a.member_id }}{% endif %}</h2>
+      <div class="small text-muted">
+        {% if a.typ == 'bestellung' %}
+          <strong class="text-body">{{ t.name if t else 'Angebot gelöscht' }}</strong>{% if a.menge %} · {{ a.menge }} Eintritte{% endif %}
+          {% if a.preis is not none %} · {{ a.preis | chf }}{% endif %}{% if a.start %} · Start {{ a.start.strftime('%d.%m.%Y') }}{% endif %}
+          · {{ zahlungsarten.get(a.zahlungsart, '') }}
+        {% else %}
+          {% if v %}Vertrag: <a href="/contracts/{{ v.id }}">{{ v.contract_type.name if v.contract_type else '#' ~ v.id }}</a>{% endif %}
+          {% if a.art == 'timestop' and a.start %} · {{ a.start.strftime('%d.%m.%Y') }} – {{ a.bis.strftime('%d.%m.%Y') if a.bis else '' }}{% endif %}
+          {% if a.art == 'kuendigung' and a.start %} · per {{ a.start.strftime('%d.%m.%Y') }}{% endif %}
+          {% if a.art in ('wechsel', 'verlaengerung') and t %} · {{ t.name }}{% if a.start %} ab {{ a.start.strftime('%d.%m.%Y') }}{% endif %}{% endif %}
+        {% endif %}
+      </div>
+      {% if a.nachricht %}<div class="mt-2 p-2 rounded small" style="background: var(--surface-2); white-space: pre-line;">«{{ a.nachricht }}»</div>{% endif %}
+      {% if a.status != 'offen' %}<div class="small text-muted mt-2">{{ {'erledigt': 'Erledigt', 'abgelehnt': 'Abgelehnt', 'zurueckgezogen': 'Vom Kunden zurückgezogen'}[a.status] }}{% if a.bearbeitet_am %} am {{ a.bearbeitet_am.strftime('%d.%m.%Y') }}{% endif %}{% if a.bearbeitet_von %} von {{ a.bearbeitet_von }}{% endif %}{% if a.antwort %} · «{{ a.antwort }}»{% endif %}{% if a.ergebnis_contract_id %} · <a href="/contracts/{{ a.ergebnis_contract_id }}">Vertrag #{{ a.ergebnis_contract_id }}</a>{% endif %}</div>{% endif %}
+    </div>
+    {% if a.status == 'offen' %}
+    <div class="d-flex flex-wrap gap-2">
+      {% if a.contract_type_id and (a.typ == 'bestellung' or a.art in ('wechsel', 'verlaengerung')) %}
+      <a href="/contracts/new?anfrage_id={{ a.id }}" class="btn btn-primary btn-sm">{{ ui.icon('contract') }} Vertrag erfassen</a>
+      {% endif %}
+      {% if a.art == 'timestop' and a.start and a.bis %}
+      <form method="POST" action="/portal-anfragen/{{ a.id }}/timestop"><button class="btn btn-primary btn-sm">{{ ui.icon('pause') }} Time-Stop eintragen</button></form>
+      {% endif %}
+      {% if a.art == 'kuendigung' and v %}
+      <a href="/contracts/{{ v.id }}" class="btn btn-outline-secondary btn-sm">{{ ui.icon('contract') }} Vertrag öffnen</a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+  {% if a.status == 'offen' %}
+  <form method="POST" class="mt-3 d-flex flex-wrap gap-2 align-items-end">
+    <div class="flex-grow-1" style="min-width: 220px;">
+      <label class="form-label small mb-1" for="antwort-{{ a.id }}">Antwort an den Kunden (erscheint in der App)</label>
+      <input id="antwort-{{ a.id }}" name="antwort" class="form-control form-control-sm" maxlength="1000">
+    </div>
+    <button formaction="/portal-anfragen/{{ a.id }}/erledigt" class="btn btn-outline-success btn-sm">{{ ui.icon('check') }} Erledigt</button>
+    <button formaction="/portal-anfragen/{{ a.id }}/ablehnen" class="btn btn-outline-danger btn-sm"
+            onclick="const i=document.getElementById('antwort-{{ a.id }}'); if(!i.value.trim()){i.focus(); i.placeholder='Bitte kurz begründen'; return false;}">{{ ui.icon('x') }} Ablehnen</button>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+</div>
+{% else %}
+{{ ui.empty('Keine Anfragen', 'Bestellungen und Änderungswünsche aus dem Kundenportal erscheinen hier.', 'phone-pay') }}
+{% endif %}
+{% endblock %}

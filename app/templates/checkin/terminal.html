@@ -19,6 +19,8 @@
         .kiosk-clock small { font-size: .32em; color: var(--text-muted); }
         .kiosk-date { text-align: center; color: var(--text-muted); font-size: 1.25rem; font-weight: 500; letter-spacing: .04em; margin-top: 8px; }
 
+        .kiosk-cam { margin: 20px auto 0; width: min(360px, 90vw); aspect-ratio: 1; border-radius: var(--radius-lg); overflow: hidden; border: 3px solid var(--primary); background: #000; }
+        .kiosk-cam video { width: 100%; height: 100%; object-fit: cover; }
         .kiosk-scan { margin: 40px auto 0; width: min(560px, 100%); position: relative; }
         .kiosk-scan input {
             width: 100%; height: 72px; padding: 0 24px 0 68px; border-radius: 22px;
@@ -94,7 +96,13 @@
                 <input type="text" id="barcode-input" placeholder="Ausweis scannen …" autocomplete="off" autofocus inputmode="numeric">
                 <span class="kiosk-beam" aria-hidden="true"></span>
             </div>
-            <p class="kiosk-hint">Halte deinen Ausweis an den Scanner – oder tippe deine Kundennummer und drücke Enter.</p>
+            <p class="kiosk-hint">Halte deinen Ausweis oder den QR-Code in der Bodyline-App an den Scanner – oder tippe deine Kundennummer und drücke Enter.</p>
+            <div class="kiosk-cam" id="cam-box" hidden>
+                <video id="cam-video" playsinline muted aria-label="Kamerabild zum Scannen des QR-Codes"></video>
+            </div>
+            <button type="button" class="btn btn-outline-secondary mt-3" id="cam-toggle" hidden>
+                {{ ui.icon('camera') }} <span>QR-Code mit Kamera scannen</span>
+            </button>
         </div>
     </main>
 
@@ -144,6 +152,37 @@
     clearTimeout(scanTimer);
     scanTimer = setTimeout(() => { const c = input.value.trim(); if (c.length >= 3) scan(c); }, 300);
   });
+
+  /* Kamera-Scan (Tablet ohne Scanner): nur wo der Browser BarcodeDetector kann */
+  (function camera() {
+    const btn = $('cam-toggle');
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) return;
+    btn.hidden = false;
+    let stream = null, timer = null, last = '', lastAt = 0;
+    const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13'] });
+    const stop = () => {
+      clearInterval(timer); timer = null;
+      stream?.getTracks().forEach((t) => t.stop()); stream = null;
+      $('cam-box').hidden = true; btn.querySelector('span').textContent = 'QR-Code mit Kamera scannen';
+      input.focus();
+    };
+    btn.addEventListener('click', async () => {
+      if (stream) return stop();
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+      } catch (e) { return; }
+      const v = $('cam-video'); v.srcObject = stream; await v.play();
+      $('cam-box').hidden = false; btn.querySelector('span').textContent = 'Kamera ausschalten';
+      timer = setInterval(async () => {
+        if (busy || v.readyState < 2) return;
+        try {
+          const codes = await detector.detect(v);
+          const c = codes[0]?.rawValue?.trim();
+          if (c && (c !== last || Date.now() - lastAt > 5000)) { last = c; lastAt = Date.now(); scan(c); }
+        } catch (e) { /* Bild noch nicht bereit */ }
+      }, 300);
+    });
+  })();
 
   function scan(code) {
     if (busy) return;

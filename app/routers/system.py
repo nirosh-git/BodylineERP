@@ -185,6 +185,16 @@ async def create_backup(
                 src.close()
             zf.write(copy_path, os.path.basename(db_path))
 
+        # Unterschriebene Verträge (PDF) gehören zu den Kundendaten
+        from app.services.vertragsdokumente import DOK_DIR
+        if os.path.isdir(DOK_DIR):
+            for root, _dirs, files in os.walk(DOK_DIR):
+                for fn in files:
+                    if fn.endswith(".pdf"):
+                        voll = os.path.join(root, fn)
+                        rel = os.path.relpath(voll, DOK_DIR).replace(os.sep, "/")
+                        zf.write(voll, f"dokumente/vertraege/{rel}")
+
     return FileResponse(zip_path, filename=f"bodyline_backup_{timestamp}.zip")
 
 

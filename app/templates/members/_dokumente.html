@@ -1,0 +1,138 @@
+{#- Unterschriebene Verträge: Liste + Upload.
+    Erwartet: member, dokumente, dok_ziel ('member'|'contract'),
+    dok_contracts (wählbare Verträge, nur bei 'member'), dok_preset (contract_id oder None). -#}
+{% import "_ui.html" as ui %}
+{% set dok_msg = request.query_params.get('dok_msg') %}
+{% set dok_ok = request.query_params.get('dok') == 'ok' %}
+<section class="bl-tile span-12" id="dokumente" aria-labelledby="dokumente-title">
+  <div class="bl-tile-head">
+    <h2 class="bl-tile-title d-flex align-items-center gap-2" id="dokumente-title">
+      {{ 'Unterschriebener Vertrag' if dok_ziel == 'contract' else 'Unterschriebene Verträge' }}
+      {% if dokumente %}<span class="badge bg-secondary">{{ dokumente | length }}</span>{% endif %}
+    </h2>
+    <button type="button" class="btn btn-ghost btn-sm" data-bs-toggle="collapse" data-bs-target="#dok-upload"
+            aria-expanded="{{ 'false' if dokumente else 'true' }}" aria-controls="dok-upload">
+      {{ ui.icon('upload', 'bl-icon-sm') }} Hochladen
+    </button>
+  </div>
+
+  {% if dok_msg %}
+  <div class="alert {{ 'alert-success' if dok_ok else 'alert-danger' }} d-flex align-items-start gap-2 py-2" role="{{ 'status' if dok_ok else 'alert' }}">
+    {{ ui.icon('check-circle' if dok_ok else 'x-circle') }}<div>{{ dok_msg }}</div>
+  </div>
+  {% endif %}
+
+  {% if dokumente %}
+  <ul class="bl-feed">
+    {% for d in dokumente %}
+    <li>
+      <span class="bl-tile-icon is-success">{{ ui.icon('contract', 'bl-icon-sm') }}</span>
+      <span class="flex-grow-1 min-w-0">
+        <a href="/dokumente/{{ d.id }}.pdf" target="_blank" rel="noopener" class="fw-semibold">{{ d.bezeichnung }}</a>
+        {% if dok_ziel == 'member' %}
+          {% set vc = (dok_contracts | selectattr('id', 'equalto', d.contract_id) | first) if d.contract_id else None %}
+          {% if vc %}<span class="text-muted">·</span> <a href="/contracts/{{ vc.id }}">{{ vc.contract_type.name if vc.contract_type else 'Vertrag' }} ab {{ vc.start_date.strftime('%d.%m.%Y') }}</a>
+          {% elif not d.contract_id %}<span class="text-muted">· keinem Vertrag zugeordnet</span>{% endif %}
+        {% endif %}
+        <span class="bl-person-meta d-block tabular">
+          {% if d.unterschrieben_am %}Unterschrieben {{ d.unterschrieben_am.strftime('%d.%m.%Y') }} · {% endif %}
+          {% if d.seiten %}{{ d.seiten }} Seite{{ '' if d.seiten == 1 else 'n' }} · {% endif %}{{ d.groesse_text }}
+          · hochgeladen {{ d.hochgeladen_am.strftime('%d.%m.%Y %H:%M') if d.hochgeladen_am else '' }}{% if d.hochgeladen_von %} von {{ d.hochgeladen_von }}{% endif %}
+        </span>
+        {% if d.notiz %}<span class="d-block small text-muted">{{ d.notiz }}</span>{% endif %}
+      </span>
+      <span class="d-flex align-items-center gap-1 flex-shrink-0">
+        <a href="/dokumente/{{ d.id }}.pdf" target="_blank" rel="noopener" class="bl-icon-btn" aria-label="{{ d.bezeichnung }} ansehen" title="Ansehen">{{ ui.icon('external') }}</a>
+        <a href="/dokumente/{{ d.id }}.pdf?download=1" class="bl-icon-btn" aria-label="{{ d.bezeichnung }} herunterladen" title="Herunterladen">{{ ui.icon('download') }}</a>
+        {% if current_user.role >= 2 %}
+        <form method="POST" action="/dokumente/{{ d.id }}/loeschen" class="d-inline"
+              onsubmit='return confirm({{ ("Dokument «" ~ d.bezeichnung ~ "» aus der Liste entfernen? Die Datei bleibt im Archiv erhalten.") | tojson }})'>
+          <input type="hidden" name="ziel" value="{{ dok_ziel }}">
+          <button type="submit" class="bl-icon-btn text-danger" aria-label="{{ d.bezeichnung }} entfernen" title="Entfernen">{{ ui.icon('trash') }}</button>
+        </form>
+        {% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <div class="collapse {{ '' if dokumente else 'show' }} {{ 'mt-3' if dokumente }}" id="dok-upload">
+    <form method="POST" action="/members/{{ member.id }}/dokumente" enctype="multipart/form-data" class="bl-dok-form" data-dok-form>
+      <input type="hidden" name="ziel" value="{{ dok_ziel }}">
+      {% if dok_ziel == 'contract' %}<input type="hidden" name="contract_id" value="{{ dok_preset }}">{% endif %}
+
+      <label class="bl-dropzone" data-dropzone>
+        <input type="file" name="dateien" multiple required class="bl-dropzone-input"
+               accept="application/pdf,image/jpeg,image/png,image/webp,image/tiff,image/*" data-dok-input>
+        <span class="bl-tile-icon">{{ ui.icon('upload', 'bl-icon-lg') }}</span>
+        <span class="fw-semibold">Scan oder Fotos des unterschriebenen Vertrags</span>
+        <span class="small text-muted">Hierher ziehen oder antippen zum Auswählen bzw. Fotografieren.
+          Ein PDF oder mehrere Fotos – Fotos werden zu einem PDF zusammengefügt, eine Seite pro Foto.</span>
+        <span class="small fw-semibold" data-dok-files aria-live="polite"></span>
+      </label>
+
+      <div class="row g-3 mt-1">
+        {% if dok_ziel == 'member' %}
+        <div class="col-md-5">
+          <label for="dok-contract" class="form-label">Vertrag</label>
+          <select id="dok-contract" name="contract_id" class="form-select">
+            <option value="">Keinem Vertrag zuordnen</option>
+            {% for c in dok_contracts %}
+            <option value="{{ c.id }}" {{ 'selected' if c.id == dok_preset }}>
+              {{ c.contract_type.name if c.contract_type else 'Vertrag' }} · {{ c.start_date.strftime('%d.%m.%Y') }} – {{ c.end_date.strftime('%d.%m.%Y') if c.end_date else 'unbefristet' }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="{{ 'col-md-4' if dok_ziel == 'member' else 'col-md-6' }}">
+          <label for="dok-bezeichnung" class="form-label">Bezeichnung</label>
+          <input id="dok-bezeichnung" name="bezeichnung" class="form-control" value="Abovertrag" maxlength="120" list="dok-bezeichnungen" required>
+          <datalist id="dok-bezeichnungen">
+            <option value="Abovertrag"><option value="Vertragsänderung"><option value="Kündigung">
+            <option value="Time-Stop-Antrag"><option value="Einverständniserklärung"><option value="Ratenvereinbarung">
+          </datalist>
+        </div>
+        <div class="{{ 'col-md-3' if dok_ziel == 'member' else 'col-md-6' }}">
+          <label for="dok-datum" class="form-label">Unterschrieben am</label>
+          <input id="dok-datum" type="date" name="unterschrieben_am" class="form-control tabular"
+                 value="{{ today.isoformat() }}" max="{{ today.isoformat() }}">
+        </div>
+        <div class="col-12">
+          <label for="dok-notiz" class="form-label">Notiz <span class="text-muted fw-normal">(optional)</span></label>
+          <input id="dok-notiz" name="notiz" class="form-control" maxlength="500">
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+        <button type="submit" class="btn btn-primary" data-dok-submit>{{ ui.icon('upload') }} Als PDF ablegen</button>
+        <span class="small text-muted">Wird geschützt gespeichert und nur nach Anmeldung angezeigt.</span>
+      </div>
+    </form>
+  </div>
+</section>
+<script>
+(function () {
+  const form = document.querySelector('[data-dok-form]');
+  if (!form) return;
+  const input = form.querySelector('[data-dok-input]');
+  const zone = form.querySelector('[data-dropzone]');
+  const out = form.querySelector('[data-dok-files]');
+  const show = () => {
+    const n = input.files.length;
+    if (!n) { out.textContent = ''; return; }
+    const names = Array.from(input.files).map((f) => f.name);
+    out.textContent = n === 1 ? names[0] : `${n} Dateien: ${names.slice(0, 3).join(', ')}${n > 3 ? ' …' : ''}`;
+    zone.classList.add('has-files');
+  };
+  input.addEventListener('change', show);
+  ['dragenter', 'dragover'].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add('is-over'); }));
+  ['dragleave', 'drop'].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.remove('is-over'); }));
+  zone.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+  form.addEventListener('submit', () => {
+    const b = form.querySelector('[data-dok-submit]');
+    b.disabled = true; b.textContent = 'Wird abgelegt …';
+  });
+  if (location.hash === '#dokumente-title') document.getElementById('dokumente')?.scrollIntoView({ block: 'start' });
+})();
+</script>

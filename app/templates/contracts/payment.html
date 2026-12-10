@@ -33,7 +33,7 @@
           </div>
         </div>
         <div class="text-end">
-          <div class="bl-stat-value">{{ ctype.price | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
+          <div class="bl-stat-value">{{ contract.preis_effektiv | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
           <div class="bl-stat-label">Betrag</div>
         </div>
       </div>
@@ -100,7 +100,7 @@
 
 {% block scripts %}
 <script>
-const totalPrice = {{ ctype.price if ctype else 0 }};
+const totalPrice = {{ contract.preis_effektiv if ctype else 0 }};
 const startDate = '{{ contract.start_date.isoformat() if contract and contract.start_date else "" }}';
 const radios = document.querySelectorAll('input[name="payment_method"]');
 const ratenSection = document.getElementById('ratenSection');

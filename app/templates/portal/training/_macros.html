@@ -1,0 +1,28 @@
+{#- Bausteine für die Trainingsseiten. Import: {% import "portal/training/_macros.html" as tm with context %} -#}
+{% import "_ui.html" as ui %}
+
+{% macro zurueck(href, label) -%}
+<a href="{{ href }}" class="tr-back">{{ ui.icon('arrow-left') }}<span>{{ label }}</span></a>
+{%- endmacro %}
+
+{% macro meldung_box(m) -%}
+{% if m %}
+<div class="pt-alert {{ 'is-ok' if m.ok else 'is-danger' }}" role="{{ 'status' if m.ok else 'alert' }}">
+  {{ ui.icon('check-circle' if m.ok else 'x-circle') }}<div>{{ m.text }}</div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- «3 × 8–12 · 40 kg · Pause 90 s» -#}
+{% macro eintrag_meta(e) -%}
+{%- set cardio = e.uebung and e.uebung.geraet == 'Cardio' -%}
+<span class="tabular">{{ e.saetze }} × {{ e.wiederholungen or '–' }}</span>
+{%- if e.gewicht_kg is not none %} · <span class="tabular">{{ kg(e.gewicht_kg) }} {{ 'Stufe' if cardio else 'kg' }}</span>{% endif %}
+{%- if e.pause_s %} · Pause <span class="tabular">{{ e.pause_s }} s</span>{% endif %}
+{%- endmacro %}
+
+{% macro dauer(min) -%}
+{%- if min is none %}–{% elif min < 60 %}{{ min }} Min.{% else %}{{ min // 60 }} Std. {{ '%02d' % (min % 60) }} Min.{% endif -%}
+{%- endmacro %}
+
+{% macro datum(d) -%}{{ d.strftime('%d.%m.%Y') if d else '–' }}{%- endmacro %}

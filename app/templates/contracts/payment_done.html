@@ -21,7 +21,7 @@
         </div>
       </div>
       <div class="text-end">
-        <div class="bl-stat-value">{{ ctype.price | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
+        <div class="bl-stat-value">{{ contract.preis_effektiv | chf(false) }}<span class="bl-stat-unit">CHF</span></div>
         <div class="bl-stat-label">
           {% if paid_now %}<span class="bl-status is-success">Bezahlt · {{ payment_method }}</span>
           {% else %}<span class="bl-status is-warning">{{ payment_method }}</span>{% endif %}
@@ -56,7 +56,7 @@
         {% else %}<span>–</span>{% endif %}
       </li>
       <li><span class="text-muted flex-grow-1">Vertrag</span><span class="fw-semibold">{{ ctype.name if ctype else '–' }}</span></li>
-      <li><span class="text-muted flex-grow-1">Betrag</span><span class="fw-semibold tabular">{{ ctype.price | chf }}</span></li>
+      <li><span class="text-muted flex-grow-1">Betrag</span><span class="fw-semibold tabular">{{ contract.preis_effektiv | chf }}</span></li>
       <li><span class="text-muted flex-grow-1">Zahlungsart</span><span>{{ payment_method }}</span></li>
       <li>
         <span class="text-muted flex-grow-1">Laufzeit</span>

@@ -44,12 +44,33 @@
               <option value="{{ t.id }}"
                 data-price="{{ t.price }}"
                 data-duration="{{ t.duration_months }}"
-                {% if contract and contract.contract_type_id == t.id %}selected{% endif %}>
+                data-menge-frei="{{ '1' if t.menge_frei else '' }}"
+                data-ppe="{{ t.preis_pro_einheit or 0 }}"
+                data-mmin="{{ t.menge_min or 1 }}" data-mmax="{{ t.menge_max or 100 }}"
+                {% if (contract and contract.contract_type_id == t.id) or (anfrage and anfrage.contract_type_id == t.id) %}selected{% endif %}>
                 {{ t.name }} – {{ t.price | chf }} / {{ t.duration_months }} Monate
               </option>
               {% endfor %}
             </select>
           </div>
+          {% if not contract %}
+          <div class="col-md-6" id="menge-feld" hidden>
+            <label class="form-label" for="menge">Anzahl Eintritte <span class="text-danger">*</span></label>
+            <input type="number" name="menge" id="menge" class="form-control tabular" min="1" max="999"
+                   value="{{ anfrage.menge if anfrage and anfrage.menge else '' }}">
+            <div class="form-text" id="menge-hilfe"></div>
+          </div>
+          {% endif %}
+          {% if anfrage %}
+          <input type="hidden" name="anfrage_id" value="{{ anfrage.id }}">
+          <div class="col-12">
+            <div class="alert alert-info d-flex gap-2 mb-0 py-2">{{ ui.icon('phone-pay') }}
+              <div>Bestellung aus dem Kundenportal vom {{ anfrage.erstellt_am.strftime('%d.%m.%Y %H:%M') }}
+              {%- if anfrage.zahlungsart == 'rechnung' %} · Kunde wünscht Rechnung{% elif anfrage.zahlungsart == 'empfang' %} · Kunde bezahlt am Empfang{% endif %}
+              {%- if anfrage.nachricht %}<br><span class="text-muted">«{{ anfrage.nachricht }}»</span>{% endif %}</div>
+            </div>
+          </div>
+          {% endif %}
         </div>
       </section>
 
@@ -62,7 +83,7 @@
           <div class="col-md-6">
             <label class="form-label" for="start-date">Startdatum <span class="text-danger">*</span></label>
             <input type="date" name="start_date" class="form-control" required id="start-date"
-                   value="{{ contract.start_date.isoformat() if contract else '' }}">
+                   value="{{ contract.start_date.isoformat() if contract else (anfrage.start.isoformat() if anfrage and anfrage.start else '') }}">
           </div>
           <div class="col-md-6">
             <label class="form-label" for="end-date">Enddatum</label>
@@ -155,16 +176,33 @@ startDate.addEventListener('change', calcEndDate);
 (function () {
     const fmtChf = v => Number(v || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
     const fmtDate = s => s ? s.split('-').reverse().join('.') : '';
+    const mengeFeld = document.getElementById('menge-feld');
+    const mengeInput = document.getElementById('menge');
+    function preis(opt) {
+        if (mengeFeld && opt?.dataset?.mengeFrei) return Number(opt.dataset.ppe || 0) * Number(mengeInput.value || 0);
+        return opt?.dataset?.price;
+    }
     function updateSummary() {
         const opt = typeSelect.options[typeSelect.selectedIndex];
         const has = opt && opt.value;
-        document.getElementById('sum-price').textContent = has ? fmtChf(opt.dataset.price) : '–';
+        if (mengeFeld) {
+            const frei = !!(has && opt.dataset.mengeFrei);
+            mengeFeld.hidden = !frei;
+            mengeInput.required = frei;
+            if (frei) {
+                mengeInput.min = opt.dataset.mmin; mengeInput.max = opt.dataset.mmax;
+                document.getElementById('menge-hilfe').textContent =
+                    `${opt.dataset.mmin}–${opt.dataset.mmax} Eintritte à CHF ${fmtChf(opt.dataset.ppe)}`;
+            }
+        }
+        document.getElementById('sum-price').textContent = has ? fmtChf(preis(opt)) : '–';
         document.getElementById('sum-type').textContent = has ? opt.textContent.split(' – ')[0].trim() : 'Noch keine Vertragsart gewählt';
         document.getElementById('sum-duration').textContent = has ? (opt.dataset.duration + ' Monate') : '–';
         const range = startDate.value ? (fmtDate(startDate.value) + ' – ' + (endDate.value ? fmtDate(endDate.value) : 'offen')) : '–';
         document.getElementById('sum-range').textContent = range;
     }
     [typeSelect, startDate, endDate].forEach(el => el.addEventListener('change', updateSummary));
+    mengeInput?.addEventListener('input', updateSummary);
     updateSummary();
 })();
 </script>

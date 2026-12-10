@@ -1,0 +1,63 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ angebot.name }} bestellen – Bodyline{% endblock %}
+{% block content %}
+<a href="/portal/angebote" class="btn btn-ghost">{{ ui.icon('arrow-left') }} Angebote</a>
+<h1 class="pt-h1">{{ angebot.name }}</h1>
+<p class="pt-muted mb-0">{{ angebot.art_label }}{% if angebot.description %} · {{ angebot.description }}{% endif %}</p>
+
+{% if fehler %}<div class="pt-alert is-danger" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
+
+<form method="POST" action="/portal/bestellen/{{ angebot.id }}" class="pt-card">
+  {% if angebot.menge_frei %}
+  <label for="menge" class="form-label">Anzahl Eintritte</label>
+  <div class="input-group mb-1">
+    <button type="button" class="btn btn-outline-secondary" data-schritt="-1" aria-label="Eine weniger">{{ ui.icon('minus') }}</button>
+    <input type="number" id="menge" name="menge" class="form-control text-center tabular" required
+           min="{{ angebot.menge_min or 1 }}" max="{{ angebot.menge_max or 100 }}" value="{{ werte.menge }}" inputmode="numeric">
+    <button type="button" class="btn btn-outline-secondary" data-schritt="1" aria-label="Eine mehr">{{ ui.icon('plus') }}</button>
+  </div>
+  <div class="form-text mb-3">{{ angebot.menge_min or 1 }} bis {{ angebot.menge_max or 100 }} Eintritte à CHF {{ angebot.preis_pro_einheit | chf(false) }}</div>
+  {% endif %}
+
+  {% if angebot.art != 'karte' %}
+  <label for="start" class="form-label">Gewünschter Start</label>
+  <input type="date" id="start" name="start" class="form-control mb-3" value="{{ werte.start }}" min="{{ today.isoformat() }}">
+  {% else %}<input type="hidden" name="start" value="{{ today.isoformat() }}">{% endif %}
+
+  <fieldset class="mb-3">
+    <legend class="form-label fs-6">Bezahlung</legend>
+    {% for key, label in zahlungsarten.items() %}
+    <div class="form-check py-1">
+      <input class="form-check-input" type="radio" name="zahlungsart" id="z-{{ key }}" value="{{ key }}" {{ 'checked' if werte.zahlungsart == key }}>
+      <label class="form-check-label" for="z-{{ key }}">{{ label }}</label>
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <label for="nachricht" class="form-label">Nachricht <span class="pt-muted fw-normal">(optional)</span></label>
+  <textarea id="nachricht" name="nachricht" class="form-control mb-3" rows="2" maxlength="1000">{{ werte.nachricht or '' }}</textarea>
+
+  <div class="d-flex justify-content-between align-items-end mb-3">
+    <span class="pt-muted">Total</span>
+    <span class="pt-big tabular" id="total"
+          data-ppe="{{ angebot.preis_pro_einheit or 0 }}" data-frei="{{ '1' if angebot.menge_frei }}">CHF {{ angebot.preis_fuer(werte.menge|int if werte.menge else none) | chf(false) }}</span>
+  </div>
+  <button type="submit" class="btn btn-primary w-100">{{ ui.icon('send') }} Verbindlich bestellen</button>
+  <p class="small pt-muted mt-2 mb-0">Wir prüfen Ihre Bestellung und melden uns. Den Stand sehen Sie unter «Meine Anfragen».</p>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const m = document.getElementById('menge'), t = document.getElementById('total');
+  if (!m) return;
+  const fmt = (v) => v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+  const upd = () => { t.textContent = 'CHF ' + fmt(Number(t.dataset.ppe) * Number(m.value || 0)); };
+  document.querySelectorAll('[data-schritt]').forEach((b) => b.addEventListener('click', () => {
+    const v = Math.min(Number(m.max), Math.max(Number(m.min), Number(m.value || 0) + Number(b.dataset.schritt)));
+    m.value = v; upd();
+  }));
+  m.addEventListener('input', upd);
+})();
+</script>
+{% endblock %}

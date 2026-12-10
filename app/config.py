@@ -163,3 +163,24 @@ EBICS_AUTO = _env_bool("EBICS_AUTO", False)
 EBICS_AUTO_STUNDEN = _env_int("EBICS_AUTO_STUNDEN", 6)
 # Zeitraum eines Abrufs in Tagen (Doppelte werden erkannt)
 EBICS_ABRUF_TAGE = _env_int("EBICS_ABRUF_TAGE", 30)
+
+
+# ─── Kundenportal ───────────────────────────────────────────────────────
+# Öffentliche Adresse für Links in E-Mails (z. B. https://portal.bodyline.ch).
+# Leer = Adresse aus der aktuellen Anfrage (lokal: http://127.0.0.1:8000).
+PORTAL_URL = _env("PORTAL_URL", "").rstrip("/")
+# So lange bleibt ein Gerät angemeldet (Tage), danach neuer Code nötig.
+PORTAL_SITZUNG_TAGE = _env_int("PORTAL_SITZUNG_TAGE", 180)
+# Gültigkeit: Anmelde-Link/Code (Minuten), Einladung «Daten ergänzen» (Tage)
+PORTAL_LOGIN_MINUTEN = _env_int("PORTAL_LOGIN_MINUTEN", 15)
+PORTAL_EINLADUNG_TAGE = _env_int("PORTAL_EINLADUNG_TAGE", 7)
+
+# ─── E-Mail-Versand (SMTP) ──────────────────────────────────────────────
+# Leer = kein Versand; Links werden dann am Bildschirm angezeigt (QR/Kopieren).
+SMTP_HOST = _env("SMTP_HOST", "")
+SMTP_PORT = _env_int("SMTP_PORT", 587)
+SMTP_USER = _env("SMTP_USER", "")
+SMTP_PASSWORD = _env("SMTP_PASSWORD", "")
+SMTP_FROM = _env("SMTP_FROM", "")           # leer = FIRMA_EMAIL
+# starttls (Port 587) | ssl (Port 465) | none (nur lokal/Test)
+SMTP_SICHERHEIT = _env("SMTP_SICHERHEIT", "starttls").lower()

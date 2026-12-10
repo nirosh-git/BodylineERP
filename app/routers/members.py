@@ -270,10 +270,29 @@ async def member_detail(
     t595_belege = db.query(Tarif595Beleg).filter(Tarif595Beleg.member_id == member_id) \
         .order_by(Tarif595Beleg.id.desc()).limit(10).all()
 
+    from app.models.portal import PortalAenderung, PortalAnfrage, PortalSitzung
+    portal_sitzungen = db.query(PortalSitzung).filter(
+        PortalSitzung.member_id == member_id, PortalSitzung.beendet_am.is_(None),
+        PortalSitzung.gueltig_bis >= datetime.now()).order_by(PortalSitzung.zuletzt_am.desc()).all()
+    portal_aenderungen = db.query(PortalAenderung).filter(PortalAenderung.member_id == member_id) \
+        .order_by(PortalAenderung.id.desc()).limit(8).all()
+    portal_anfragen = db.query(PortalAnfrage).filter(PortalAnfrage.member_id == member_id,
+                                                     PortalAnfrage.status == "offen").count()
+
+    from app.models.dokument import VertragsDokument
+    dokumente = db.query(VertragsDokument).filter(
+        VertragsDokument.member_id == member_id, VertragsDokument.geloescht_am.is_(None)
+    ).order_by(VertragsDokument.unterschrieben_am.desc(), VertragsDokument.id.desc()).all()
+
     return templates.TemplateResponse("members/detail.html", {
         "request": request,
         "member": member,
         "contracts": contracts,
+        "dokumente": dokumente,
+        "portal_sitzungen": portal_sitzungen,
+        "portal_aenderungen": portal_aenderungen,
+        "portal_anfragen": portal_anfragen,
+        "dok_contract_ids": {d.contract_id for d in dokumente if d.contract_id},
         "invoices": invoices,
         "open_amount": open_amount,
         "t595_checklist": member_checklist(member),

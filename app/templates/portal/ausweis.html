@@ -1,0 +1,26 @@
+{% extends "portal/base.html" %}
+{% block title %}Ausweis – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-ausweis">
+  <div class="pt-ausweis-head">
+    <img src="/static/img/logo.svg" alt="">
+    <strong style="font-family: var(--font-display); letter-spacing: .08em; text-transform: uppercase;">Mitgliederausweis</strong>
+    <span style="width: 34px"></span>
+  </div>
+  <div class="pt-qr" role="img" aria-label="QR-Code für den Check-in">{{ qr | safe }}</div>
+  <div class="pt-ausweis-name">{{ member.full_name }}</div>
+  <div class="pt-ausweis-meta tabular">Kundennummer {{ member.kundennummer or member.id }}</div>
+  <div class="mt-2">
+    {% if gueltig %}
+      {% set c = gueltig[0] %}
+      <span class="badge rounded-pill text-bg-success">{{ c.contract_type.name if c.contract_type else 'Gültig' }}{% if c.end_date and not (c.contract_type and c.contract_type.is_punktekarte) %} · bis {{ c.end_date.strftime('%d.%m.%Y') }}{% endif %}</span>
+    {% else %}
+      <span class="badge rounded-pill text-bg-danger">Kein gültiges Abo</span>
+    {% endif %}
+  </div>
+</div>
+<p class="pt-muted small text-center mt-3 mb-0">
+  Halten Sie den Code beim Kommen und Gehen an den Scanner am Empfang.{% if eingecheckt %} Sie sind seit {{ eingecheckt.checkin_time.strftime('%H:%M') }} Uhr eingecheckt.{% endif %}
+</p>
+<p class="pt-muted small text-center mb-0">Funktioniert auch ohne Internet. Bildschirm hell stellen.</p>
+{% endblock %}

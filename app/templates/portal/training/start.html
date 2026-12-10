@@ -1,0 +1,195 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}{{ tag.name }} – Training – Bodyline{% endblock %}
+
+{% block content %}
+{{ tm.zurueck('/portal/training/plan/' ~ tag.plan_id ~ '#tag-' ~ tag.id, tag.plan.name) }}
+
+<header class="tr-head">
+  <div class="min-w-0">
+    <h1 class="pt-h1 text-break">{{ tag.name }}</h1>
+    <p class="pt-muted mb-0 mt-1">{{ tag.plan.name }}</p>
+  </div>
+  <div class="tr-uhr" aria-label="Trainingsdauer">{{ ui.icon('clock') }}<span class="tabular" data-tr-uhr>0:00</span></div>
+</header>
+
+{{ tm.meldung_box(meldung) }}
+
+{% if not vorschlaege %}
+<section class="pt-card tr-empty">
+  <span class="tr-empty-icon">{{ ui.icon('dumbbell') }}</span>
+  <h2 class="tr-h2">Noch keine Übungen</h2>
+  <p class="pt-muted">Fügen Sie diesem Trainingstag zuerst Übungen hinzu.</p>
+  <a href="/portal/training/tag/{{ tag.id }}/uebungen" class="btn btn-primary w-100">{{ ui.icon('plus') }} Übung hinzufügen</a>
+</section>
+{% else %}
+<p class="pt-muted small mb-0">Tragen Sie Gewicht und Wiederholungen ein und haken Sie jeden erledigten Satz ab.
+  Die Felder sind mit den Werten vom letzten Mal vorbelegt.</p>
+
+<form method="POST" action="/portal/training/tag/{{ tag.id }}/abschliessen" id="tr-form" data-tr-training="{{ tag.id }}">
+  <input type="hidden" name="beginn" value="{{ beginn }}" data-tr-beginn>
+
+  {% for v in vorschlaege %}
+  {% set e = v.eintrag %}
+  {% set cardio = v.uebung.geraet == 'Cardio' %}
+  <section class="pt-card tr-uebung" aria-labelledby="u-titel-{{ e.id }}" data-tr-uebung="{{ e.id }}" data-pause="{{ e.pause_s or 0 }}">
+    <div class="tr-uebung-head">
+      <h2 class="tr-h2" id="u-titel-{{ e.id }}">{{ v.uebung.name }}</h2>
+      <span class="tr-badge is-soft tabular" data-tr-zaehler>0/{{ v.saetze | length }}</span>
+    </div>
+    <p class="small pt-muted mb-1">Ziel: {{ tm.eintrag_meta(e) }}</p>
+    {% if e.notiz %}<p class="small tr-notiz mb-1">{{ e.notiz }}</p>{% endif %}
+    <p class="small pt-muted mb-2">
+      {% if v.quelle == 'letztes' %}{{ ui.icon('trend', 'bl-icon-sm') }} Vorbelegt vom letzten Mal ({{ tm.datum(v.letztes_datum) }})
+      {% else %}Vorbelegt mit den Werten aus dem Plan{% endif %}
+    </p>
+
+    <div class="tr-satz tr-satz-kopf" aria-hidden="true">
+      <span>Satz</span><span>{{ 'Stufe' if cardio else 'kg' }}</span><span>{{ 'Min.' if cardio else 'Wdh.' }}</span><span>Erledigt</span>
+    </div>
+    <div data-tr-saetze>
+      {% for s in v.saetze %}
+      <div class="tr-satz" data-tr-satz>
+        <span class="tr-satz-nr tabular" data-tr-nr>{{ s.nr }}</span>
+        <input name="g_{{ e.id }}_{{ s.nr }}" class="form-control tabular" inputmode="decimal" autocomplete="off"
+               value="{{ kg(s.gewicht) }}" placeholder="–" aria-label="{{ v.uebung.name }}, Satz {{ s.nr }}: {{ 'Stufe' if cardio else 'Gewicht in kg' }}">
+        <input name="w_{{ e.id }}_{{ s.nr }}" class="form-control tabular" type="number" inputmode="numeric" min="0" max="1000" autocomplete="off"
+               value="{{ s.wdh if s.wdh is not none else '' }}" placeholder="–" aria-label="{{ v.uebung.name }}, Satz {{ s.nr }}: {{ 'Minuten' if cardio else 'Wiederholungen' }}">
+        <label class="tr-haken">
+          <input type="checkbox" name="ok_{{ e.id }}_{{ s.nr }}" value="1" data-tr-ok>
+          <span class="visually-hidden">{{ v.uebung.name }}, Satz {{ s.nr }} erledigt</span>
+          <span class="tr-haken-box" aria-hidden="true">{{ ui.icon('check') }}</span>
+        </label>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn-ghost w-100 mt-1" data-tr-plus data-max="{{ max_saetze }}">{{ ui.icon('plus') }} Satz hinzufügen</button>
+  </section>
+  {% endfor %}
+
+  <section class="pt-card">
+    <div class="form-check tr-check">
+      <input class="form-check-input" type="checkbox" name="uebernehmen" value="1" id="tr-uebernehmen">
+      <label class="form-check-label" for="tr-uebernehmen">Neue Gewichte in den Plan übernehmen
+        <span class="d-block small pt-muted">Pro Übung wird das höchste Gewicht der erledigten Sätze gespeichert.</span></label>
+    </div>
+    <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('check-circle') }} Training abschliessen</button>
+    <a href="/portal/training/plan/{{ tag.plan_id }}" class="btn btn-ghost w-100 mt-2" data-tr-abbrechen>Abbrechen</a>
+  </section>
+</form>
+
+<div class="tr-pause" data-tr-pause hidden role="timer" aria-live="polite">
+  <span>{{ ui.icon('clock') }} Pause <strong class="tabular" data-tr-pause-zeit>0:00</strong></span>
+  <button type="button" class="btn btn-outline-secondary btn-sm" data-tr-pause-stop>Überspringen</button>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById('tr-form');
+  var uhr = document.querySelector('[data-tr-uhr]');
+  if (!form) return;
+  var key = 'bl-training-' + form.dataset.trTraining;
+  var start = Date.now();
+  var beginnFeld = form.querySelector('[data-tr-beginn]');
+
+  function mmss(s) { s = Math.max(0, Math.round(s)); var m = Math.floor(s / 60), r = s % 60;
+    return m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ':' + String(r).padStart(2, '0') : m + ':' + String(r).padStart(2, '0'); }
+
+  // ── Zwischenstand im Gerät sichern (falls die Seite neu lädt) ──
+  function sichern() {
+    var werte = {};
+    form.querySelectorAll('input[name]').forEach(function (i) {
+      if (i.name === 'beginn') return;
+      werte[i.name] = i.type === 'checkbox' ? i.checked : i.value;
+    });
+    try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), start: start, beginn: beginnFeld.value, werte: werte })); } catch (e) {}
+  }
+  function wiederherstellen() {
+    var d; try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { d = null; }
+    if (!d || Date.now() - d.t > 12 * 3600 * 1000) { try { localStorage.removeItem(key); } catch (e) {} return; }
+    start = d.start || start; beginnFeld.value = d.beginn || beginnFeld.value;
+    Object.keys(d.werte || {}).forEach(function (name) {
+      var m = /^(?:g|w|ok)_(\d+)_(\d+)$/.exec(name);
+      if (m && !form.querySelector('[name="' + name + '"]')) satzHinzu(form.querySelector('[data-tr-uebung="' + m[1] + '"]'));
+      var i = form.querySelector('[name="' + name + '"]');
+      if (!i) return;
+      if (i.type === 'checkbox') i.checked = !!d.werte[name]; else i.value = d.werte[name];
+    });
+  }
+
+  // ── Satz hinzufügen ──
+  function satzHinzu(sec) {
+    if (!sec) return;
+    var box = sec.querySelector('[data-tr-saetze]'), zeilen = box.querySelectorAll('[data-tr-satz]');
+    var max = parseInt(sec.querySelector('[data-tr-plus]').dataset.max, 10) || 10;
+    if (zeilen.length >= max) return;
+    var neu = zeilen[zeilen.length - 1].cloneNode(true), nr = zeilen.length + 1, alt = zeilen.length;
+    neu.querySelector('[data-tr-nr]').textContent = nr;
+    neu.querySelectorAll('input').forEach(function (i) {
+      i.name = i.name.replace(/_(\d+)$/, '_' + nr);
+      if (i.getAttribute('aria-label')) i.setAttribute('aria-label', i.getAttribute('aria-label').replace('Satz ' + alt, 'Satz ' + nr));
+      if (i.type === 'checkbox') i.checked = false;
+    });
+    var sr = neu.querySelector('.visually-hidden'); if (sr) sr.textContent = sr.textContent.replace('Satz ' + alt, 'Satz ' + nr);
+    box.appendChild(neu);
+    zaehlen(sec);
+  }
+  function zaehlen(sec) {
+    var alle = sec.querySelectorAll('[data-tr-ok]'), fertig = sec.querySelectorAll('[data-tr-ok]:checked');
+    sec.querySelector('[data-tr-zaehler]').textContent = fertig.length + '/' + alle.length;
+    sec.classList.toggle('is-fertig', alle.length > 0 && fertig.length === alle.length);
+    var plus = sec.querySelector('[data-tr-plus]');
+    plus.hidden = alle.length >= (parseInt(plus.dataset.max, 10) || 10);
+  }
+
+  // ── Pausen-Timer ──
+  var pause = document.querySelector('[data-tr-pause]'), pauseZeit = document.querySelector('[data-tr-pause-zeit]'), pauseEnde = 0;
+  function pauseStarten(sek) { if (!sek) return; pauseEnde = Date.now() + sek * 1000; pause.hidden = false; tick(); }
+  document.querySelector('[data-tr-pause-stop]').addEventListener('click', function () { pauseEnde = 0; pause.hidden = true; });
+
+  function tick() {
+    uhr.textContent = mmss((Date.now() - start) / 1000);
+    if (pauseEnde) {
+      var rest = (pauseEnde - Date.now()) / 1000;
+      if (rest <= 0) { pauseEnde = 0; pause.hidden = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+      else pauseZeit.textContent = mmss(rest);
+    }
+  }
+
+  form.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-tr-plus]');
+    if (b) { satzHinzu(b.closest('[data-tr-uebung]')); sichern(); }
+  });
+  form.addEventListener('change', function (ev) {
+    if (ev.target.matches('[data-tr-ok]')) {
+      var sec = ev.target.closest('[data-tr-uebung]');
+      zaehlen(sec);
+      if (ev.target.checked) pauseStarten(parseInt(sec.dataset.pause, 10) || 0);
+    }
+    sichern();
+  });
+  form.addEventListener('input', sichern);
+  form.addEventListener('submit', function (ev) {
+    if (!form.querySelector('[data-tr-ok]:checked') &&
+        !confirm('Sie haben keinen Satz abgehakt. Alle Sätze mit eingetragenen Werten als erledigt speichern?')) {
+      ev.preventDefault(); return;
+    }
+    try { localStorage.removeItem(key); } catch (e) {}
+  });
+  var abbrechen = document.querySelector('[data-tr-abbrechen]');
+  abbrechen.addEventListener('click', function (ev) {
+    if (form.querySelector('[data-tr-ok]:checked') && !confirm('Training abbrechen? Ihre Eingaben gehen verloren.')) { ev.preventDefault(); return; }
+    try { localStorage.removeItem(key); } catch (e) {}
+  });
+
+  wiederherstellen();
+  form.querySelectorAll('[data-tr-uebung]').forEach(zaehlen);
+  tick();
+  setInterval(tick, 1000);
+})();
+</script>
+{% endblock %}

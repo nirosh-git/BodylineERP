@@ -1,0 +1,60 @@
+{% extends "portal/base.html" %}
+{% block title %}Abo ändern – Bodyline{% endblock %}
+{% block content %}
+<a href="/portal/" class="btn btn-ghost">{{ ui.icon('arrow-left') }} Start</a>
+<h1 class="pt-h1">Abo ändern</h1>
+<p class="pt-muted mb-0">{{ vertrag.contract_type.name if vertrag.contract_type else 'Vertrag' }} ·
+  {{ vertrag.start_date.strftime('%d.%m.%Y') }} – {{ vertrag.end_date.strftime('%d.%m.%Y') if vertrag.end_date else 'unbefristet' }}</p>
+
+{% if fehler %}<div class="pt-alert is-danger" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
+
+<form method="POST" action="/portal/abo/{{ vertrag.id }}/aenderung" class="pt-card">
+  <fieldset class="mb-3">
+    <legend class="form-label fs-6">Was möchten Sie?</legend>
+    {% for key, label in arten.items() %}
+    <div class="form-check py-1">
+      <input class="form-check-input" type="radio" name="art" id="a-{{ key }}" value="{{ key }}" {{ 'checked' if werte.art == key }} required>
+      <label class="form-check-label" for="a-{{ key }}">{{ label }}</label>
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <div data-fuer="timestop kuendigung" hidden>
+    <div class="row g-2 mb-3">
+      <div class="col-6"><label for="von" class="form-label" data-label-kuendigung="Gewünscht per">Von</label>
+        <input type="date" id="von" name="von" class="form-control" value="{{ werte.von or '' }}" min="{{ today.isoformat() }}"></div>
+      <div class="col-6" data-fuer="timestop"><label for="bis" class="form-label">Bis</label>
+        <input type="date" id="bis" name="bis" class="form-control" value="{{ werte.bis or '' }}" min="{{ today.isoformat() }}"></div>
+    </div>
+  </div>
+  <div data-fuer="timestop" hidden><p class="small pt-muted">Ein Time-Stop ist z. B. bei Krankheit, Unfall oder längerer Abwesenheit möglich. Ein Arztzeugnis können Sie am Empfang abgeben.</p></div>
+  <div data-fuer="kuendigung" hidden><p class="small pt-muted">Es gelten die Kündigungsfristen Ihres Vertrags. Wir bestätigen Ihnen die Kündigung.</p></div>
+
+  <div data-fuer="wechsel" hidden class="mb-3">
+    <label for="wechsel" class="form-label">Gewünschtes Angebot</label>
+    <select id="wechsel" name="wechsel_type_id" class="form-select">
+      <option value="">– bitte wählen –</option>
+      {% for t in angebote %}<option value="{{ t.id }}" {{ 'selected' if werte.wechsel_type_id == t.id|string }}>{{ t.name }} · CHF {{ t.price | chf(false) }}</option>{% endfor %}
+    </select>
+  </div>
+
+  <label for="nachricht" class="form-label">Nachricht</label>
+  <textarea id="nachricht" name="nachricht" class="form-control mb-3" rows="3" maxlength="1000">{{ werte.nachricht or '' }}</textarea>
+  <button type="submit" class="btn btn-primary w-100">{{ ui.icon('send') }} Anfrage senden</button>
+  <p class="small pt-muted mt-2 mb-0">Ihr Abo bleibt unverändert, bis wir die Anfrage bestätigen.</p>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const lbl = document.querySelector('label[for="von"]');
+  function upd() {
+    const art = document.querySelector('input[name="art"]:checked')?.value || '';
+    document.querySelectorAll('[data-fuer]').forEach((el) => { el.hidden = !el.dataset.fuer.split(' ').includes(art); });
+    lbl.textContent = art === 'kuendigung' ? 'Gewünscht per' : 'Von';
+  }
+  document.querySelectorAll('input[name="art"]').forEach((r) => r.addEventListener('change', upd));
+  upd();
+})();
+</script>
+{% endblock %}

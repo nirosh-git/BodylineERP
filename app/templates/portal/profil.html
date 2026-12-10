@@ -1,0 +1,128 @@
+{% extends "portal/base.html" %}
+{% block title %}Profil – Bodyline{% endblock %}
+{% macro feld(name, label, typ='text', extra='', hilfe=None) -%}
+{%- set wert = entwurf[name] if entwurf is defined else (member[name] if member[name] is not none else '') -%}
+<div class="mb-3">
+  <label for="f-{{ name }}" class="form-label">{{ label }}</label>
+  <input type="{{ typ }}" id="f-{{ name }}" name="{{ name }}"
+         class="form-control {{ 'is-invalid' if fehler.get(name) }}"
+         value="{{ wert.isoformat() if wert and typ == 'date' and wert is not string else wert }}" {{ extra | safe }}
+         {% if fehler.get(name) %}aria-describedby="e-{{ name }}" aria-invalid="true"{% endif %}>
+  {% if fehler.get(name) %}<div class="invalid-feedback" id="e-{{ name }}">{{ fehler[name] }}</div>
+  {% elif hilfe %}<div class="form-text">{{ hilfe }}</div>{% endif %}
+</div>
+{%- endmacro %}
+{% block content %}
+<h1 class="pt-h1">Profil</h1>
+
+{% if gespeichert %}
+<div class="pt-alert is-ok" role="status">{{ ui.icon('check-circle') }}<div>Ihre Angaben sind gespeichert. Vielen Dank!</div></div>
+{% endif %}
+{% if fehler %}
+<div class="pt-alert is-danger" role="alert">{{ ui.icon('x-circle') }}<div>Bitte prüfen Sie die markierten Felder.</div></div>
+{% endif %}
+
+{% if t595_relevant or ergaenzen %}
+<section class="pt-card {{ 'is-hero' if ergaenzen }}">
+  <h2 class="pt-card-title">Krankenkasse
+    {% set st = {'complete': ('Vollständig', 'is-success'), 'partial': ('Fast vollständig', 'is-warning'), 'missing': ('Unvollständig', 'is-danger')}[t595_status] %}
+    <span class="bl-status {{ st[1] }}">{{ st[0] }}</span></h2>
+  <p class="small pt-muted">Ihre Zusatzversicherung beteiligt sich je nach Versicherung an den Kosten Ihres Abos (Tarif 595). Für den Rückforderungsbeleg brauchen wir:</p>
+  <ul class="list-unstyled small d-grid gap-1 mb-0">
+    {% for i in checklist %}
+    <li class="d-flex gap-2"><span class="{{ 'text-success' if i.ok else ('text-danger' if i.required else 'text-warning') }}">{{ ui.icon('check-circle' if i.ok else 'alert', 'bl-icon-sm') }}</span>{{ i.label }}{% if not i.ok and i.required %} <span class="pt-muted">– nötig</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<form method="POST" action="/portal/profil" novalidate>
+  <input type="hidden" name="ergaenzen" value="{{ ergaenzen }}">
+  <section class="pt-card">
+    <h2 class="pt-card-title">Person</h2>
+    <p class="mb-3"><strong>{{ member.full_name }}</strong><br><span class="small pt-muted">E-Mail: {{ member.email or '–' }} · Name und E-Mail ändern wir gerne am Empfang.</span></p>
+    {% set anr = entwurf.anrede if entwurf is defined else (member.anrede or '') %}
+    <div class="mb-3">
+      <label for="f-anrede" class="form-label">Anrede</label>
+      <select id="f-anrede" name="anrede" class="form-select">
+        <option value="" {{ 'selected' if not anr }}>–</option>
+        <option {{ 'selected' if anr == 'Frau' }}>Frau</option>
+        <option {{ 'selected' if anr == 'Herr' }}>Herr</option>
+      </select>
+    </div>
+    {{ feld('geburtsdatum', 'Geburtsdatum', 'date', 'autocomplete="bday"') }}
+    {% set g = entwurf.geschlecht if entwurf is defined else (member.geschlecht or '') %}
+    <div class="mb-0">
+      <label for="f-geschlecht" class="form-label">Geschlecht <span class="pt-muted fw-normal">(für die Krankenkasse)</span></label>
+      <select id="f-geschlecht" name="geschlecht" class="form-select">
+        <option value="" {{ 'selected' if not g }}>Aus der Anrede übernehmen</option>
+        <option value="female" {{ 'selected' if g == 'female' }}>weiblich</option>
+        <option value="male" {{ 'selected' if g == 'male' }}>männlich</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="pt-card">
+    <h2 class="pt-card-title">Adresse &amp; Telefon</h2>
+    <div class="row g-2">
+      <div class="col-8">{{ feld('strasse', 'Strasse', 'text', 'autocomplete="address-line1"') }}</div>
+      <div class="col-4">{{ feld('hausnr', 'Nr.') }}</div>
+      <div class="col-4">{{ feld('plz', 'PLZ', 'text', 'inputmode="numeric" autocomplete="postal-code" maxlength="5"') }}</div>
+      <div class="col-8">{{ feld('ort', 'Ort', 'text', 'autocomplete="address-level2"') }}</div>
+    </div>
+    {{ feld('mobile', 'Mobile', 'tel', 'autocomplete="tel"') }}
+    {{ feld('telefon_privat', 'Telefon privat', 'tel') }}
+  </section>
+
+  <section class="pt-card" id="krankenkasse">
+    <h2 class="pt-card-title">Krankenkasse</h2>
+    {% set kk = entwurf.krankenkasse if entwurf is defined else (member.krankenkasse or '') %}
+    {% set andere = kk and kk not in versicherer and kk != '__other__' %}
+    <div class="mb-3">
+      <label for="f-kk" class="form-label">Zusatzversicherung bei</label>
+      <select id="f-kk" name="krankenkasse" class="form-select {{ 'is-invalid' if fehler.get('krankenkasse') }}">
+        <option value="">– bitte wählen –</option>
+        {% for n in versicherer %}<option value="{{ n }}" {{ 'selected' if kk == n }}>{{ n }}</option>{% endfor %}
+        <option value="__other__" {{ 'selected' if andere or kk == '__other__' }}>Andere …</option>
+      </select>
+    </div>
+    <div class="mb-3" id="kk-andere-feld" {{ '' if andere or kk == '__other__' else 'hidden' }}>
+      <label for="f-kk-andere" class="form-label">Name der Krankenkasse</label>
+      <input id="f-kk-andere" name="krankenkasse_andere" class="form-control"
+             value="{{ entwurf.krankenkasse_andere if entwurf is defined else (kk if andere else '') }}">
+    </div>
+    {{ feld('versicherten_nr', 'Versichertennummer', 'text', 'autocomplete="off"', 'Steht auf Ihrer Versichertenkarte.') }}
+    {{ feld('ahv_nr', 'AHV-Nummer', 'text', 'inputmode="numeric" autocomplete="off" placeholder="756.0000.0000.00"', 'Die 13-stellige Nummer auf der Rückseite der Versichertenkarte, beginnt mit 756.') }}
+  </section>
+
+  <button type="submit" class="btn btn-primary w-100">{{ ui.icon('check') }} Speichern</button>
+</form>
+
+<section class="pt-card" id="geraete">
+  <h2 class="pt-card-title">Angemeldete Geräte</h2>
+  <ul class="pt-list">
+    {% for s in sitzungen %}
+    <li>
+      <span class="bl-tile-icon">{{ ui.icon('phone', 'bl-icon-sm') }}</span>
+      <span class="flex-grow-1 min-w-0"><span class="fw-semibold d-block">{{ s.geraet or 'Gerät' }}{% if s.id == aktuelle_sitzung %} <span class="bl-status is-success">Dieses Gerät</span>{% endif %}</span>
+        <span class="small pt-muted">Zuletzt aktiv {{ s.zuletzt_am.strftime('%d.%m.%Y') if s.zuletzt_am else '–' }}</span></span>
+      <form method="POST" action="/portal/geraete/{{ s.id }}/abmelden">
+        <button type="submit" class="btn btn-ghost btn-sm">Abmelden</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<form method="POST" action="/portal/logout">
+  <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('logout') }} Abmelden</button>
+</form>
+<p class="small pt-muted text-center mt-3">{{ firma.FIRMA_NAME }} · {{ firma.FIRMA_STRASSE }} {{ firma.FIRMA_HAUSNR }} · {{ firma.FIRMA_PLZ }} {{ firma.FIRMA_ORT }} · <a href="tel:{{ firma.FIRMA_TELEFON }}">{{ firma.FIRMA_TELEFON }}</a></p>
+{% endblock %}
+{% block scripts %}
+<script>
+  const kk = document.getElementById('f-kk');
+  kk.addEventListener('change', () => { document.getElementById('kk-andere-feld').hidden = kk.value !== '__other__'; });
+  {% if ergaenzen %}document.getElementById('krankenkasse').scrollIntoView({ block: 'start' });{% endif %}
+</script>
+{% endblock %}

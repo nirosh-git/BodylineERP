@@ -403,7 +403,7 @@ def build_payload(db, contract, member=None, ctype=None, invoices=None, ext_suff
     if invoices:
         amount = round(sum(float(i.total or 0) for i in invoices), 2)
     else:
-        amount = round(float(ctype.price or 0), 2) if ctype else 0.0
+        amount = contract.preis_effektiv if contract.preis is not None else (round(float(ctype.price or 0), 2) if ctype else 0.0)
     ext = (first_inv.invoice_nr if first_inv else f"V-{contract.id}") + ext_suffix
     street = " ".join(p for p in [(member.strasse or "").strip(), (member.hausnr or "").strip()] if p) if member else ""
     name = " ".join(p for p in [(member.vorname or "").strip(), (member.nachname or "").strip()] if p) if member else ""

@@ -65,3 +65,20 @@ def _chf(value, prefix=True):
 templates.env.filters["datum_lang"] = _datum_lang
 templates.env.filters["monat"] = _monat
 templates.env.filters["chf"] = _chf
+
+
+def _portal_anfragen_offen() -> int:
+    """Offene Bestellungen/Änderungswünsche aus dem Kundenportal (Badge im Menü)."""
+    try:
+        from app.database import SessionLocal
+        from app.models.portal import PortalAnfrage
+        db = SessionLocal()
+        try:
+            return db.query(PortalAnfrage).filter(PortalAnfrage.status == "offen").count()
+        finally:
+            db.close()
+    except Exception:
+        return 0
+
+
+templates.env.globals["portal_anfragen_offen"] = _portal_anfragen_offen

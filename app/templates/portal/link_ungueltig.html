@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}
+{% block title %}Link abgelaufen – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-login">
+  <h1 class="pt-h1">Link abgelaufen</h1>
+  <p class="pt-muted mt-2 mb-4">Dieser Link ist abgelaufen oder wurde schon verwendet. Fordern Sie einfach einen neuen Code an.</p>
+  <a href="/portal/login" class="btn btn-primary w-100">{{ ui.icon('mail') }} Neuen Code anfordern</a>
+</div>
+{% endblock %}

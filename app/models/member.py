@@ -66,6 +66,9 @@ class Member(Base):
     krankenkasse = Column(String(80), nullable=True)
     krankenkasse_gln = Column(String(13), nullable=True)
 
+    # Kundenportal: QR-Ausweis (Version erhöhen = alte QR-Codes ungültig)
+    qr_version = Column(Integer, default=1)
+
     # Roles
     is_kunde = Column(Boolean, default=True)
 

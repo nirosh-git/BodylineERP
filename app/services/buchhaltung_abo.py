@@ -105,7 +105,7 @@ class Vertrag:
                 self.ende = ende
         self.plan_ende = plan if self.vorzeitig else ende
         self.punktekarte = bool(ct is not None and ct.is_punktekarte)
-        self.punkte = int(ct.punkte_total or 0) if self.punktekarte else 0
+        self.punkte = (int(getattr(c, 'menge', None) or 0) or int(ct.punkte_total or 0)) if self.punktekarte else 0
         self.checkins = sorted(checkins or [])
         if self.punktekarte and self.punkte > 0 and not ueberlappt:
             self.methode = "eintritte"

@@ -1,0 +1,126 @@
+{% extends "portal/base.html" %}
+{% block title %}Bodyline{% endblock %}
+{% block content %}
+<section class="pt-card is-hero">
+  <p class="pt-muted mb-1" id="gruss">Hallo</p>
+  <h1 class="pt-h1">{{ member.vorname or member.full_name }}</h1>
+  {% if eingecheckt %}
+  <p class="mt-3 mb-0 d-flex align-items-center gap-2"><span class="bl-status is-success">Im Studio</span>
+    <span class="pt-muted">seit {{ eingecheckt.checkin_time.strftime('%H:%M') }} Uhr</span></p>
+  {% endif %}
+  <div class="d-flex gap-2 mt-3">
+    <a href="/portal/ausweis" class="btn btn-primary flex-grow-1">{{ ui.icon('qr') }} Ausweis zeigen</a>
+    <a href="/portal/training" class="btn btn-outline-secondary flex-grow-1">{{ ui.icon('dumbbell') }} Training</a>
+  </div>
+</section>
+
+{% if daten_fehlen %}
+<a href="/portal/profil?ergaenzen=1" class="pt-alert text-decoration-none" style="color: inherit;">
+  {{ ui.icon('alert') }}
+  <div class="flex-grow-1"><strong>Angaben für die Krankenkasse fehlen</strong>
+    <div class="small pt-muted">Damit wir Ihren Rückforderungsbeleg erstellen können. Jetzt ergänzen.</div></div>
+  {{ ui.icon('chevron-right') }}
+</a>
+{% endif %}
+
+<section class="pt-card">
+  <h2 class="pt-card-title">Mein Abo {% if angebote %}<a href="/portal/angebote" class="small text-decoration-none">Angebote</a>{% endif %}</h2>
+  {% if gueltig %}
+  <ul class="pt-list">
+    {% for c in gueltig %}
+    <li>
+      <span class="bl-tile-icon is-success">{{ ui.icon('contract', 'bl-icon-sm') }}</span>
+      <div class="flex-grow-1 min-w-0">
+        <div class="fw-semibold">{{ c.contract_type.name if c.contract_type else 'Vertrag' }}</div>
+        <div class="small pt-muted">
+          {% if c.contract_type and c.contract_type.is_punktekarte %}
+            Noch {{ c.punkte_verbleibend if c.punkte_verbleibend is not none else c.punkte_gesamt }} von {{ c.punkte_gesamt }} Eintritten
+          {% elif c.end_date %}Gültig bis {{ c.end_date.strftime('%d.%m.%Y') }}{% else %}Unbefristet{% endif %}
+          {% if c.is_currently_paused %} · pausiert bis {{ c.paused_to.strftime('%d.%m.%Y') }}{% endif %}
+        </div>
+      </div>
+      <a href="/portal/abo/{{ c.id }}/aenderung" class="btn btn-ghost btn-sm" aria-label="Änderung zu {{ c.contract_type.name if c.contract_type else 'Vertrag' }} beantragen">Ändern</a>
+    </li>
+    {% endfor %}
+    {% for c in kuenftig %}
+    <li>
+      <span class="bl-tile-icon">{{ ui.icon('calendar', 'bl-icon-sm') }}</span>
+      <div class="flex-grow-1"><div class="fw-semibold">{{ c.contract_type.name if c.contract_type else 'Vertrag' }}</div>
+        <div class="small pt-muted">Beginnt am {{ c.start_date.strftime('%d.%m.%Y') }}</div></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="pt-muted mb-3">Sie haben zurzeit kein gültiges Abo.</p>
+  {% if angebote %}<a href="/portal/angebote" class="btn btn-primary w-100">{{ ui.icon('plus') }} Abo oder Karte bestellen</a>{% endif %}
+  {% endif %}
+</section>
+
+<div class="row g-3 m-0">
+  <a href="/portal/besuche" class="col-6 ps-0 text-decoration-none" style="color: inherit;">
+    <div class="pt-card h-100"><div class="pt-big tabular">{{ besuche_monat }}</div>
+      <div class="small pt-muted">Besuche diesen Monat</div></div>
+  </a>
+  <a href="/portal/dokumente" class="col-6 pe-0 text-decoration-none" style="color: inherit;">
+    <div class="pt-card h-100"><div class="pt-big tabular {{ 'text-danger' if offen_betrag > 0 }}">{{ offen_betrag | chf(false) }}</div>
+      <div class="small pt-muted">CHF offen</div></div>
+  </a>
+</div>
+
+{% if training %}
+<a href="/portal/training" class="pt-card d-block text-decoration-none" style="color: inherit;">
+  <h2 class="pt-card-title">Training {{ ui.icon('chevron-right', 'bl-icon-sm') }}</h2>
+  {% if training.aktiver_plan %}
+  <div class="fw-semibold">{{ training.aktiver_plan }}{% if training.naechster_tag %} · als Nächstes {{ training.naechster_tag }}{% endif %}</div>
+  <div class="small pt-muted">{{ training.trainings_diesen_monat }} Training{{ '' if training.trainings_diesen_monat == 1 else 's' }} diesen Monat{% if training.letztes_training %} · zuletzt {{ training.letztes_training.strftime('%d.%m.') }}{% endif %}</div>
+  {% else %}
+  <div class="pt-muted">Stellen Sie sich Ihren eigenen Trainingsplan zusammen.</div>
+  {% endif %}
+</a>
+{% endif %}
+
+{% if anfragen %}
+<section class="pt-card">
+  <h2 class="pt-card-title">Meine Anfragen <a href="/portal/anfragen" class="small text-decoration-none">Alle</a></h2>
+  <ul class="pt-list">
+    {% for a in anfragen %}
+    <li><span class="flex-grow-1">{{ 'Bestellung' if a.typ == 'bestellung' else 'Änderung' }} vom {{ a.erstellt_am.strftime('%d.%m.%Y') }}</span>
+      {% set st = {'offen': ('In Bearbeitung', 'is-warning'), 'erledigt': ('Erledigt', 'is-success'), 'abgelehnt': ('Abgelehnt', 'is-danger'), 'zurueckgezogen': ('Zurückgezogen', 'is-muted')}[a.status] %}
+      <span class="bl-status {{ st[1] }}">{{ st[0] }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="pt-card pt-install" id="install-card">
+  {{ ui.icon('download') }}
+  <div class="flex-grow-1 ms-2">
+    <strong>App auf dem Handy speichern</strong>
+    <div class="small pt-muted" id="install-text">So haben Sie Ihren Ausweis immer griffbereit.</div>
+    <button type="button" class="btn btn-primary btn-sm mt-2" id="install-btn" hidden>Installieren</button>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const h = new Date().getHours();
+  document.getElementById('gruss').textContent = h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+  const card = document.getElementById('install-card');
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (ios) {
+    document.getElementById('install-text').textContent = 'In Safari unten auf «Teilen» tippen und dann «Zum Home-Bildschirm».';
+    card.classList.add('show');
+  }
+  let ev = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); ev = e; card.classList.add('show');
+    document.getElementById('install-btn').hidden = false;
+  });
+  document.getElementById('install-btn').addEventListener('click', async () => {
+    if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; card.classList.remove('show');
+  });
+})();
+</script>
+{% endblock %}

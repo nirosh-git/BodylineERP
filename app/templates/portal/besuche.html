@@ -1,0 +1,19 @@
+{% extends "portal/base.html" %}
+{% block title %}Besuche – Bodyline{% endblock %}
+{% block content %}
+<a href="/portal/" class="btn btn-ghost">{{ ui.icon('arrow-left') }} Start</a>
+<h1 class="pt-h1">Meine Besuche</h1>
+<section class="pt-card">
+  {% if besuche %}
+  <ul class="pt-list">
+    {% for b in besuche %}
+    <li>
+      <span class="bl-tile-icon is-success">{{ ui.icon('scan', 'bl-icon-sm') }}</span>
+      <span class="flex-grow-1">{{ b.checkin_time | datum_lang }}</span>
+      <span class="tabular pt-muted small">{{ b.checkin_time.strftime('%H:%M') }}{% if b.checkout_time %} – {{ b.checkout_time.strftime('%H:%M') }}{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="pt-muted mb-0">Noch keine Besuche erfasst.</p>{% endif %}
+</section>
+{% endblock %}

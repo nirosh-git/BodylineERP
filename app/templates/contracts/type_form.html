@@ -67,6 +67,54 @@
           <label class="form-label" for="ct-punkte">Anzahl Punkte (Eintritte)</label>
           <input type="number" name="punkte_total" id="ct-punkte" class="form-control w-auto" min="1" max="999"
                  value="{{ ctype.punkte_total if ctype else '10' }}">
+          <div class="form-check form-switch mt-3">
+            <input class="form-check-input" type="checkbox" name="menge_frei" id="menge_frei"
+                   {% if ctype and ctype.menge_frei %}checked{% endif %} onchange="toggleMenge(this.checked)">
+            <label class="form-check-label fw-semibold" for="menge_frei">Menge frei wählbar</label>
+          </div>
+          <div class="form-text">Kunde oder Empfang wählt die Anzahl Eintritte; Preis = Anzahl × Preis pro Eintritt.</div>
+          <div id="menge-felder" class="row g-2 mt-1" {% if not ctype or not ctype.menge_frei %}style="display:none;"{% endif %}>
+            <div class="col-5">
+              <label class="form-label" for="ct-ppe">Preis pro Eintritt CHF</label>
+              <input type="number" name="preis_pro_einheit" id="ct-ppe" class="form-control" step="0.05" min="0"
+                     value="{{ ctype.preis_pro_einheit if ctype and ctype.preis_pro_einheit is not none else '' }}">
+            </div>
+            <div class="col-3 col-sm-3">
+              <label class="form-label" for="ct-mmin">Min.</label>
+              <input type="number" name="menge_min" id="ct-mmin" class="form-control" min="1" max="999"
+                     value="{{ ctype.menge_min if ctype and ctype.menge_min else '5' }}">
+            </div>
+            <div class="col-4 col-sm-4">
+              <label class="form-label" for="ct-mmax">Max.</label>
+              <input type="number" name="menge_max" id="ct-mmax" class="form-control" min="1" max="999"
+                     value="{{ ctype.menge_max if ctype and ctype.menge_max else '50' }}">
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bl-tile span-12" aria-labelledby="sec-sale">
+      <div class="bl-tile-head">
+        <h2 class="bl-tile-title" id="sec-sale">Verkauf &amp; Kundenportal</h2>
+        <span class="bl-tile-icon is-info">{{ ui.icon('phone-pay') }}</span>
+      </div>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label" for="ct-kat">Kategorie</label>
+          <select name="kategorie" id="ct-kat" class="form-select">
+            <option value="" {{ 'selected' if not ctype or not ctype.kategorie }}>Automatisch{% if ctype %} ({{ ctype.art_label }}){% endif %}</option>
+            <option value="abo" {{ 'selected' if ctype and ctype.kategorie == 'abo' }}>Abo</option>
+            <option value="kurs" {{ 'selected' if ctype and ctype.kategorie == 'kurs' }}>Kurs</option>
+            <option value="karte" {{ 'selected' if ctype and ctype.kategorie == 'karte' }}>Stempelkarte</option>
+          </select>
+        </div>
+        <div class="col-md-8">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="im_portal" id="im_portal" {% if ctype and ctype.im_portal %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="im_portal">Im Kundenportal bestellbar</label>
+          </div>
+          <div class="form-text">Kunden sehen das Angebot in der App und können es bestellen. Der Empfang bestätigt jede Bestellung.</div>
         </div>
       </div>
     </section>
@@ -180,6 +228,9 @@
 <script>
 function togglePunkte(checked) {
     document.getElementById('punkte-total-field').style.display = checked ? '' : 'none';
+}
+function toggleMenge(checked) {
+    document.getElementById('menge-felder').style.display = checked ? '' : 'none';
 }
 </script>
 <script type="application/json" id="t595-data">{{ {"codes": t595.codes, "catalog": t595.catalog_json, "notes": t595.notes} | tojson }}</script>

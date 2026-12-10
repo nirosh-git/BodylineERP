@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}
+{% block title %}Offline – Bodyline{% endblock %}
+{% block content %}
+<div class="pt-login">
+  <h1 class="pt-h1">Keine Verbindung</h1>
+  <p class="pt-muted mt-2 mb-4">Sie sind gerade offline. Ihr Ausweis funktioniert trotzdem, wenn Sie ihn schon einmal geöffnet haben.</p>
+  <a href="/portal/ausweis" class="btn btn-primary w-100">{{ ui.icon('qr') }} Ausweis öffnen</a>
+</div>
+{% endblock %}

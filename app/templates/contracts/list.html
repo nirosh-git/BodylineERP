@@ -76,7 +76,7 @@
             </span>
             {% else %}<span class="text-muted">–</span>{% endif %}
           </td>
-          <td class="text-end tabular">{{ c.contract_type.price | chf if c.contract_type else '–' }}</td>
+          <td class="text-end tabular">{{ c.preis_effektiv | chf if c.contract_type else '–' }}</td>
           <td>{{ cm.status(c, today) }}</td>
           <td class="text-end">
             <div class="d-inline-flex gap-1">

@@ -1,0 +1,67 @@
+{#- Kundenportal: mobile App-Hülle (PWA). Erwartet: request, member (oder None), tab. -#}
+{% import "_ui.html" as ui %}
+<!DOCTYPE html>
+<html lang="de-CH" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark light">
+    <meta name="theme-color" content="#0B0D10">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Bodyline">
+    <title>{% block title %}Bodyline{% endblock %}</title>
+    <script>(function () { try { var t = localStorage.getItem('bl-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {} })();</script>
+    <link rel="manifest" href="/portal/manifest.webmanifest">
+    <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/static/portal/icon-180.png">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=barlow:400,500,600,700|barlow-condensed:500,600,700&display=swap">
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/css/bodyline.css">
+    <link rel="stylesheet" href="/static/portal/portal.css">
+    {% block head %}{% endblock %}
+</head>
+<body class="pt-body {{ 'has-tabs' if member else '' }}">
+{% include "_icons.html" %}
+
+{% if member %}
+<header class="pt-top">
+    <a href="/portal/" class="pt-brand" aria-label="Bodyline Start">
+        <img src="/static/img/logo.svg" alt="" width="32" height="32"><span>Bodyline</span>
+    </a>
+    <a href="/portal/profil" class="pt-me" aria-label="Profil von {{ member.vorname or member.nachname }}">
+        {{ ui.avatar(member, 'sm') }}
+    </a>
+</header>
+{% endif %}
+
+<main class="pt-main" id="main">
+    {% block content %}{% endblock %}
+</main>
+
+{% if member %}
+<nav class="pt-tabs" aria-label="Hauptnavigation">
+    {% for key, href, ic, label in [
+        ('start', '/portal/', 'home', 'Start'),
+        ('training', '/portal/training', 'dumbbell', 'Training'),
+        ('ausweis', '/portal/ausweis', 'qr', 'Ausweis'),
+        ('dokumente', '/portal/dokumente', 'receipt', 'Dokumente'),
+        ('profil', '/portal/profil', 'user', 'Profil')] %}
+    <a href="{{ href }}" class="pt-tab {{ 'active' if tab == key }}" {% if tab == key %}aria-current="page"{% endif %}>
+        {{ ui.icon(ic) }}<span>{{ label }}</span>
+    </a>
+    {% endfor %}
+</nav>
+{% endif %}
+
+<script src="/static/js/bootstrap.bundle.min.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/portal/sw.js', { scope: '/portal/' }).catch(() => {}));
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

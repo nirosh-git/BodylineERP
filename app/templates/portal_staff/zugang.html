@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Kundenportal – {{ member.full_name }}{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/members/">Mitglieder</a></li>
+<li class="breadcrumb-item"><a href="/members/{{ member.id }}">{{ member.full_name }}</a></li>
+<li class="breadcrumb-item active">Kundenportal</li>
+{% endblock %}
+{% block content %}
+<div class="bl-bento">
+  <section class="bl-tile span-7">
+    {% if modus == 'einladung' %}
+    <div class="bl-eyebrow">{{ ui.icon('mail', 'bl-icon-sm') }} Daten ergänzen lassen</div>
+    <h1 class="bl-title">Link für {{ member.full_name }}</h1>
+    {% if versand == 'email' %}
+    <div class="alert alert-success d-flex gap-2 mt-3">{{ ui.icon('check-circle') }}<div>E-Mail an <strong>{{ member.email }}</strong> gesendet. Der Link ist gültig bis {{ gueltig_bis.strftime('%d.%m.%Y') }}.</div></div>
+    {% elif versand == 'fehler' %}
+    <div class="alert alert-danger d-flex gap-2 mt-3">{{ ui.icon('x-circle') }}<div>{{ fehler }} Sie können den Link unten kopieren oder per eigenem Mailprogramm senden.</div></div>
+    {% else %}
+    <div class="alert alert-warning d-flex gap-2 mt-3">{{ ui.icon('info') }}<div>
+      {% if not member.email %}Für dieses Mitglied ist keine E-Mail-Adresse hinterlegt.{% elif not smtp %}Der automatische E-Mail-Versand ist noch nicht eingerichtet (SMTP in der .env).{% endif %}
+      Senden Sie den Link über Ihr Mailprogramm, per SMS/WhatsApp, oder lassen Sie den Kunden den QR-Code scannen.</div></div>
+    {% endif %}
+    {% else %}
+    <div class="bl-eyebrow">{{ ui.icon('qr', 'bl-icon-sm') }} Anmeldung am Empfang</div>
+    <h1 class="bl-title">QR-Code scannen lassen</h1>
+    <p class="bl-subtitle">{{ member.full_name }} öffnet die Handykamera und scannt den Code – fertig angemeldet. Gültig 10 Minuten (bis {{ gueltig_bis.strftime('%H:%M') }} Uhr), nur einmal.</p>
+    {% if lokal %}<div class="alert alert-warning d-flex gap-2">{{ ui.icon('alert') }}<div>Der Link zeigt auf diesen Computer ({{ url.split('/portal')[0] }}). Ein Handy erreicht ihn nur, wenn <code>PORTAL_URL</code> in der .env auf die Adresse im Netzwerk bzw. in der Cloud gesetzt ist.</div></div>{% endif %}
+    {% endif %}
+
+    <label for="link" class="form-label mt-3">Link</label>
+    <div class="input-group">
+      <input id="link" class="form-control font-monospace small" value="{{ url }}" readonly onfocus="this.select()">
+      <button type="button" class="btn btn-outline-secondary" id="copy">{{ ui.icon('layers') }} Kopieren</button>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      {% if modus == 'einladung' and member.email %}<a href="{{ mailto }}" class="btn btn-outline-secondary">{{ ui.icon('mail') }} Im Mailprogramm öffnen</a>{% endif %}
+      <a href="/members/{{ member.id }}" class="btn btn-primary">{{ ui.icon('arrow-left') }} Zurück zum Mitglied</a>
+    </div>
+  </section>
+  <section class="bl-tile span-5 d-flex flex-column align-items-center justify-content-center">
+    <div style="background:#fff; padding:16px; border-radius: var(--radius-lg); width: min(320px, 100%);" role="img" aria-label="QR-Code mit dem Anmeldelink">{{ qr | safe }}</div>
+    <p class="small text-muted mt-3 mb-0 text-center">Mit der Kamera-App scannen</p>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('copy').addEventListener('click', async () => {
+  const v = document.getElementById('link').value;
+  try { await navigator.clipboard.writeText(v); window.blToast && blToast('Link kopiert', 'success'); }
+  catch (e) { document.getElementById('link').select(); }
+});
+</script>
+{% endblock %}

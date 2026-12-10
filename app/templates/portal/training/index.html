@@ -1,0 +1,121 @@
+{% extends "portal/base.html" %}
+{% import "_ui.html" as ui %}
+{% import "portal/training/_macros.html" as tm with context %}
+{% block title %}Training – Bodyline{% endblock %}
+
+{% block content %}
+<h1 class="pt-h1">Training</h1>
+{{ tm.meldung_box(meldung) }}
+
+{% if not plaene %}
+{# ── Leerer Zustand ── #}
+<section class="pt-card is-hero tr-empty" aria-labelledby="tr-leer-titel">
+  <span class="tr-empty-icon">{{ ui.icon('dumbbell') }}</span>
+  <h2 class="tr-h2" id="tr-leer-titel">Ihr erster Trainingsplan</h2>
+  <p class="pt-muted mb-3">Stellen Sie Ihren Plan aus über 50 Studio-Übungen zusammen und tragen Sie beim Training
+    Gewichte und Wiederholungen ein. So sehen Sie Ihre Fortschritte.</p>
+  <form method="POST" action="/portal/training/plaene" class="tr-form">
+    <label for="tr-plan-name" class="form-label">Name des Plans</label>
+    <input id="tr-plan-name" name="name" class="form-control" maxlength="80" required value="Mein Plan" autocomplete="off">
+    <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('plus') }} Ersten Plan erstellen</button>
+  </form>
+</section>
+
+<section class="pt-card" aria-labelledby="tr-vorlage-titel">
+  <h2 class="pt-card-title" id="tr-vorlage-titel">Oder mit einer Vorlage starten</h2>
+  <p class="mb-1 fw-semibold">{{ vorlage_name }}</p>
+  <p class="pt-muted small mb-2">2 Trainingstage mit Geräten und Kurzhanteln, ideal für den Einstieg.</p>
+  <ul class="tr-vorlage">
+    {% for tagname, uebungen in vorlage %}
+    <li><strong>{{ tagname }}:</strong> {{ uebungen | map('first') | join(', ') }}</li>
+    {% endfor %}
+  </ul>
+  <form method="POST" action="/portal/training/vorlage">
+    <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('check') }} Vorlage übernehmen</button>
+  </form>
+</section>
+
+{% else %}
+{# ── Aktiver Plan / nächstes Training ── #}
+{% if aktiv %}
+<section class="pt-card is-hero" aria-labelledby="tr-aktiv-titel">
+  <h2 class="pt-card-title" id="tr-aktiv-titel"><span>Nächstes Training</span><span class="tr-badge">Aktiver Plan</span></h2>
+  {% if naechster %}
+  <div class="tr-hero-tag">{{ naechster.name }}</div>
+  <p class="pt-muted mb-3">{{ aktiv.name }} · {{ naechster.eintraege | length }} Übung{{ '' if naechster.eintraege | length == 1 else 'en' }}</p>
+  {% if naechster.eintraege %}
+  <a href="/portal/training/tag/{{ naechster.id }}/start" class="btn btn-primary w-100">{{ ui.icon('flame') }} Training starten</a>
+  {% else %}
+  <a href="/portal/training/tag/{{ naechster.id }}/uebungen" class="btn btn-primary w-100">{{ ui.icon('plus') }} Übungen hinzufügen</a>
+  {% endif %}
+  {% else %}
+  <p class="mb-3">{{ aktiv.name }} hat noch keine Trainingstage.</p>
+  <a href="/portal/training/plan/{{ aktiv.id }}" class="btn btn-primary w-100">Plan bearbeiten</a>
+  {% endif %}
+  <div class="tr-stats">
+    <div><span class="tr-stat-zahl tabular">{{ info.trainings_diesen_monat }}</span><span class="pt-muted">diesen Monat</span></div>
+    <div><span class="tr-stat-zahl tabular">{{ tm.datum(info.letztes_training) if info.letztes_training else '–' }}</span><span class="pt-muted">letztes Training</span></div>
+  </div>
+</section>
+{% endif %}
+
+{# ── Pläne ── #}
+<section class="pt-card" aria-labelledby="tr-plaene-titel">
+  <h2 class="pt-card-title" id="tr-plaene-titel">Meine Pläne <span class="tabular">{{ plaene | length }}</span></h2>
+  <ul class="pt-list">
+    {% for p in plaene %}
+    <li>
+      <a href="/portal/training/plan/{{ p.id }}" class="pt-row">
+        <span class="tr-row-icon {{ 'is-aktiv' if p.aktiv }}">{{ ui.icon('list') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="d-block fw-semibold text-truncate">{{ p.name }}</span>
+          <span class="d-block small pt-muted text-truncate">
+            {{ p.tage | length }} Tag{{ '' if p.tage | length == 1 else 'e' }}{% if p.ziel %} · {{ p.ziel }}{% endif %}
+          </span>
+        </span>
+        {% if p.aktiv %}<span class="tr-badge">Aktiv</span>{% endif %}
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <details class="tr-details mt-2">
+    <summary class="btn btn-outline-secondary w-100">{{ ui.icon('plus') }} Neuer Plan</summary>
+    <form method="POST" action="/portal/training/plaene" class="tr-form mt-3">
+      <label for="tr-neu-name" class="form-label">Name</label>
+      <input id="tr-neu-name" name="name" class="form-control" maxlength="80" required autocomplete="off" placeholder="z. B. Oberkörper / Unterkörper">
+      <label for="tr-neu-ziel" class="form-label mt-3">Ziel <span class="pt-muted">(optional)</span></label>
+      <input id="tr-neu-ziel" name="ziel" class="form-control" maxlength="200" autocomplete="off" placeholder="z. B. Muskelaufbau">
+      <button type="submit" class="btn btn-primary w-100 mt-3">Plan erstellen</button>
+    </form>
+  </details>
+  <form method="POST" action="/portal/training/vorlage" class="mt-2">
+    <button type="submit" class="btn btn-ghost w-100">Vorlage «{{ vorlage_name }}» übernehmen</button>
+  </form>
+</section>
+
+{# ── Verlauf ── #}
+<section class="pt-card" aria-labelledby="tr-verlauf-titel">
+  <h2 class="pt-card-title" id="tr-verlauf-titel">Letzte Trainings
+    <a href="/portal/training/verlauf" class="tr-link">Verlauf {{ ui.icon('chevron-right') }}</a></h2>
+  {% if letzte %}
+  <ul class="pt-list">
+    {% for e in letzte %}
+    <li>
+      <a href="/portal/training/einheit/{{ e.id }}" class="pt-row">
+        <span class="tr-row-icon">{{ ui.icon('check-circle') }}</span>
+        <span class="flex-grow-1 min-w-0">
+          <span class="d-block fw-semibold text-truncate">{{ e.tag_name or 'Training' }}{% if e.plan_name %} · {{ e.plan_name }}{% endif %}</span>
+          <span class="d-block small pt-muted tabular">{{ tm.datum(e.datum) }} · {{ tm.dauer(e.dauer_min) }} · {{ e.saetze | length }} Sätze</span>
+        </span>
+        {{ ui.icon('chevron-right') }}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="pt-muted mb-0">Noch keine Trainings gespeichert. Starten Sie Ihr erstes Training über «Training starten».</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

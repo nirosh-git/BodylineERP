@@ -17,7 +17,10 @@ def _get_user_dir():
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 BASE_DIR = _get_app_dir()
-PDF_DIR = os.path.join(BASE_DIR, "app", "static", "pdfs")
+# Nicht unter app/static: /static ist ohne Login erreichbar, die PDFs enthalten
+# Kundendaten. Ausgeliefert werden sie nur über geschützte Routen.
+from app.config import DATA_DIR as _DATA_DIR
+PDF_DIR = os.path.join(_DATA_DIR, "pdf_cache")
 os.makedirs(PDF_DIR, exist_ok=True)
 
 # Firmendaten aus der Konfiguration (.env / Umgebungsvariablen)

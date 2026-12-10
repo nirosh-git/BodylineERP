@@ -7,7 +7,7 @@ from app.models.contract import ContractType, MemberContract
 from app.models.member import Member
 from app.models.invoice import Invoice, Payment
 from app.auth import require_empfang, require_buero
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 import json
 from app.config import MWST_NORMAL
@@ -79,6 +79,7 @@ async def contract_type_create(
         vat_rate=vat_rate,
     )
     _apply_tarif595_fields(ctype, vertragsart_nr, tarif595_art, lektionen)
+    _apply_verkauf_fields(ctype, await request.form())
     db.add(ctype)
     db.commit()
     return RedirectResponse(url="/contracts/types", status_code=302)
@@ -154,8 +155,36 @@ async def contract_type_update(
     ctype.punkte_total = punkte_total
     ctype.vat_rate = vat_rate
     _apply_tarif595_fields(ctype, vertragsart_nr, tarif595_art, lektionen)
+    _apply_verkauf_fields(ctype, await request.form())
     db.commit()
     return RedirectResponse(url="/contracts/types", status_code=302)
+
+
+def _apply_verkauf_fields(ctype: ContractType, form) -> None:
+    """Kategorie, Sichtbarkeit im Portal und frei wählbare Menge."""
+    def _int(key):
+        try:
+            v = int(str(form.get(key) or "").strip())
+            return v if v > 0 else None
+        except ValueError:
+            return None
+
+    def _float(key):
+        try:
+            v = float(str(form.get(key) or "").replace(",", ".").strip())
+            return round(v, 2) if v >= 0 else None
+        except ValueError:
+            return None
+
+    kat = (form.get("kategorie") or "").strip()
+    ctype.kategorie = kat if kat in ("abo", "kurs", "karte") else None
+    ctype.im_portal = bool(form.get("im_portal"))
+    ctype.menge_frei = bool(form.get("menge_frei")) and bool(ctype.is_punktekarte)
+    ctype.preis_pro_einheit = _float("preis_pro_einheit") if ctype.menge_frei else None
+    ctype.menge_min = _int("menge_min") if ctype.menge_frei else None
+    ctype.menge_max = _int("menge_max") if ctype.menge_frei else None
+    if ctype.menge_min and ctype.menge_max and ctype.menge_min > ctype.menge_max:
+        ctype.menge_min, ctype.menge_max = ctype.menge_max, ctype.menge_min
 
 
 def _apply_tarif595_fields(ctype: ContractType, vertragsart_nr: str, tarif595_art: str, lektionen: str):
@@ -254,16 +283,26 @@ async def contracts_list(
 async def contract_new(
     request: Request,
     member_id: int = Query(default=0),
+    anfrage_id: int = Query(default=0),
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
     members = db.query(Member).filter(Member.is_active == True).order_by(Member.nachname).all()
     types = db.query(ContractType).filter(ContractType.is_active == True).order_by(ContractType.name).all()
+    # Vorbelegung aus einer Portal-Bestellung
+    anfrage = None
+    if anfrage_id:
+        from app.models.portal import PortalAnfrage
+        anfrage = db.query(PortalAnfrage).filter(PortalAnfrage.id == anfrage_id,
+                                                 PortalAnfrage.status == "offen").first()
+        if anfrage:
+            member_id = anfrage.member_id
     selected_member = None
     if member_id:
         selected_member = db.query(Member).filter(Member.id == member_id).first()
     return templates.TemplateResponse("contracts/form.html", {
         "request": request,
+        "anfrage": anfrage,
         "contract": None,
         "members": members,
         "types": types,
@@ -305,7 +344,7 @@ def _create_invoices_for_contract(db: Session, contract: MemberContract, ctype: 
     """Erstellt Rechnung(en) fuer einen Vertrag. Bei Ratenzahlung mehrere Rechnungen."""
     from datetime import datetime
     member = db.query(Member).filter(Member.id == contract.member_id).first()
-    total_price = ctype.price or 0.0
+    total_price = contract.preis_effektiv if contract.preis is not None else (ctype.price or 0.0)
     vat_rate = (ctype.vat_rate if ctype.vat_rate is not None else MWST_NORMAL)
 
     if installment_count <= 1:
@@ -391,11 +430,22 @@ async def contract_create(
     paused_from: str = Form(""),
     paused_to: str = Form(""),
     notes: str = Form(""),
+    menge: str = Form(""),
+    anfrage_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user=Depends(require_empfang)
 ):
     ctype = db.query(ContractType).filter(ContractType.id == contract_type_id).first()
     member = db.query(Member).filter(Member.id == member_id).first()
+    if not ctype or not member:
+        raise HTTPException(status_code=400, detail="Mitglied oder Vertragsart fehlt")
+    menge_n = int(menge) if (menge or "").strip().isdigit() else None
+    if ctype.menge_frei:
+        fehler = ctype.menge_fehler(menge_n)
+        if fehler:
+            raise HTTPException(status_code=400, detail=fehler)
+    else:
+        menge_n = None
 
     start = date.fromisoformat(start_date)
     end = None
@@ -415,10 +465,27 @@ async def contract_create(
         paused_from=pf,
         paused_to=pt,
         notes=notes or None,
+        menge=menge_n,
+        preis=ctype.preis_fuer(menge_n) if menge_n else None,
+        punkte_verbleibend=menge_n,
     )
     db.add(contract)
     db.commit()
     db.refresh(contract)
+
+    # Portal-Bestellung als erledigt markieren
+    if (anfrage_id or "").strip().isdigit():
+        from app.models.portal import PortalAnfrage
+        anf = db.query(PortalAnfrage).filter(PortalAnfrage.id == int(anfrage_id),
+                                             PortalAnfrage.member_id == member_id,
+                                             PortalAnfrage.status == "offen").first()
+        if anf:
+            anf.status = "erledigt"
+            anf.bearbeitet_am = datetime.now()
+            anf.bearbeitet_von = current_user.username
+            anf.ergebnis_contract_id = contract.id
+            anf.antwort = anf.antwort or "Ihre Bestellung ist erfasst."
+            db.commit()
 
     # → Weiter zur Zahlungsseite
     return templates.TemplateResponse("contracts/payment.html", {
@@ -570,8 +637,13 @@ def contract_detail_response(request, db: Session, contract: MemberContract, cur
     """Vertragsdetail inkl. Kachel "Krankenkasse · Tarif 595" (auch von /tarif595 genutzt)."""
     from app.services.tarif595 import tile_context
     from app.models.checkin import CheckIn
+    from app.models.dokument import VertragsDokument
     besuche_q = db.query(CheckIn).filter(CheckIn.contract_id == contract.id)
+    dokumente = db.query(VertragsDokument).filter(
+        VertragsDokument.contract_id == contract.id, VertragsDokument.geloescht_am.is_(None)
+    ).order_by(VertragsDokument.id.desc()).all()
     return templates.TemplateResponse("contracts/detail.html", {
+        "dokumente": dokumente,
         "request": request,
         "contract": contract,
         "current_user": current_user,
