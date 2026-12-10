@@ -160,15 +160,30 @@ async def create_backup(
     from app.database import DB_PATHS
     import zipfile
 
-    backup_dir = os.path.join(BASE_DIR, "backups")
+    from app.config import BACKUPS_DIR as backup_dir
     os.makedirs(backup_dir, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     zip_path = os.path.join(backup_dir, f"bodyline_backup_{timestamp}.zip")
 
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+    import sqlite3
+    import tempfile
+
+    # Konsistente Kopie per SQLite-Backup-API (enthält auch Daten, die im
+    # WAL-Modus noch in der -wal-Datei liegen – reines Datei-Kopieren nicht).
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf, \
+            tempfile.TemporaryDirectory() as tmp:
         for schema_name, db_path in DB_PATHS.items():
-            if os.path.exists(db_path):
-                zf.write(db_path, os.path.basename(db_path))
+            if not os.path.exists(db_path):
+                continue
+            copy_path = os.path.join(tmp, os.path.basename(db_path))
+            src = sqlite3.connect(db_path)
+            dst = sqlite3.connect(copy_path)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+                src.close()
+            zf.write(copy_path, os.path.basename(db_path))
 
     return FileResponse(zip_path, filename=f"bodyline_backup_{timestamp}.zip")
 

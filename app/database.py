@@ -25,18 +25,9 @@ def _get_base_dir():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _get_data_dir():
-    """Ermittelt das Daten-Verzeichnis."""
-    env_dir = os.environ.get("BODYLINE_DATA_DIR")
-    if env_dir:
-        return env_dir
-    base = _get_base_dir()
-    return os.path.join(base, "data")
-
+from app.config import DATA_DIR
 
 BASE_DIR = _get_base_dir()
-DATA_DIR = _get_data_dir()
-os.makedirs(DATA_DIR, exist_ok=True)
 
 # Pfade der 5 Datenbanken
 DB_PATHS = {
@@ -62,9 +53,9 @@ def _attach_databases(dbapi_connection, connection_record):
     """Alle Neben-Datenbanken beim Verbindungsaufbau ATTACH'en."""
     cursor = dbapi_connection.cursor()
     for schema_name in ("vertraege", "finanzen", "checkin", "artikel"):
+        # ATTACH legt die Datei an, falls sie fehlt (frische Installation)
         path = DB_PATHS[schema_name]
-        if os.path.exists(path):
-            cursor.execute(f"ATTACH DATABASE '{path}' AS {schema_name}")
+        cursor.execute(f"ATTACH DATABASE '{path}' AS {schema_name}")
     # WAL-Modus fuer alle Datenbanken (bessere Lese-Performance)
     cursor.execute("PRAGMA journal_mode=WAL")
     for schema in ("vertraege", "finanzen", "checkin", "artikel"):

@@ -81,9 +81,9 @@
                             <td>{{ item.get('description', '') }}</td>
                             <td class="text-end">{{ item.get('quantity', 1) }}</td>
                             <td class="text-end">{{ "%.2f"|format(item.get('unit_price', 0)) }}</td>
-                            <td class="text-end">{{ item.get('vat_rate', 7.7) }}%</td>
+                            <td class="text-end">{{ item.get('vat_rate', mwst_satz_normal) }}%</td>
                             <td class="text-end">
-                                {{ "%.2f"|format(item.get('quantity', 1) * item.get('unit_price', 0) * (1 + item.get('vat_rate', 7.7)/100)) }}
+                                {{ "%.2f"|format(item.get('quantity', 1) * item.get('unit_price', 0) * (1 + item.get('vat_rate', mwst_satz_normal)/100)) }}
                             </td>
                         </tr>
                         {% else %}

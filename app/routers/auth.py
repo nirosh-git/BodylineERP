@@ -9,6 +9,8 @@ from app.auth import (
     get_current_user_optional
 )
 
+from app.config import COOKIE_SECURE
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 templates = get_templates()
 
@@ -46,7 +48,8 @@ async def login(
         value=token,
         httponly=True,
         max_age=3600 * 8,
-        samesite="lax"
+        samesite="lax",
+        secure=COOKIE_SECURE,
     )
     return response
 

@@ -40,7 +40,7 @@
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">MwSt %</label>
                     <input type="number" name="vat_rate" class="form-control" step="0.1" min="0"
-                           value="{{ ctype.vat_rate if ctype else '7.7' }}">
+                           value="{{ ctype.vat_rate if ctype else mwst_satz_normal }}">
                 </div>
             </div>
 

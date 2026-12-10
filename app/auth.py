@@ -5,9 +5,8 @@ from app.database import get_db
 from app.models.user import User
 import bcrypt
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
-import os
+from app.config import SECRET_KEY
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "bodyline-secret-key-2024-swiss-fitness")
 SESSION_COOKIE = "bodyline_session"
 SESSION_MAX_AGE = 3600 * 8  # 8 hours
 

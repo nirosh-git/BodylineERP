@@ -32,26 +32,42 @@ BASE_DIR = _get_base_dir()
 USER_DIR = _get_user_dir()
 
 
+def _run_auto_checkout() -> int:
+    from app.database import SessionLocal
+    from app.routers.checkin import auto_checkout_job
+    db = SessionLocal()
+    try:
+        return auto_checkout_job(db)
+    finally:
+        db.close()
+
+
 async def auto_checkout_loop():
-    """Background task: auto-checkout members after 60 minutes"""
+    """Hintergrund-Task: vergessene Check-outs abschliessen (sofort beim
+    Start, danach jede Minute)."""
     while True:
-        await asyncio.sleep(60)
         try:
-            from app.database import SessionLocal
-            from app.routers.checkin import auto_checkout_job
-            db = SessionLocal()
-            try:
-                count = auto_checkout_job(db)
-            finally:
-                db.close()
+            count = await asyncio.to_thread(_run_auto_checkout)
+            if count:
+                print(f"Auto-Checkout: {count} Check-in(s) abgeschlossen")
         except Exception as e:
             print(f"Auto-checkout error: {e}")
+        await asyncio.sleep(60)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Create all tables
     Base.metadata.create_all(bind=engine)
+
+    # Schema-/Daten-Migrationen (fehlende Spalten, MwSt 2024)
+    from app.database import SessionLocal as _Session
+    from app.migrations import run_all as run_migrations
+    _db = _Session()
+    try:
+        run_migrations(_db)
+    finally:
+        _db.close()
 
     # Create default admin user if not exists
     from app.database import SessionLocal
@@ -107,8 +123,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "app", "static")), name="static")
 
 # Mount uploads (aus dem User-Verzeichnis neben der EXE)
-uploads_dir = os.environ.get("BODYLINE_UPLOADS_DIR", os.path.join(USER_DIR, "uploads"))
-os.makedirs(uploads_dir, exist_ok=True)
+from app.config import UPLOADS_DIR as uploads_dir
 app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 
 # Templates

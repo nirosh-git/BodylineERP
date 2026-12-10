@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, Text
 from app.database import Base
+from app.config import MWST_NORMAL
 
 
 class Article(Base):
@@ -13,7 +14,7 @@ class Article(Base):
     # Types: abo, service, product
     article_type = Column(String(20), default="product")
     price = Column(Float, default=0.0)
-    vat_rate = Column(Float, default=7.7)  # 7.7% normal, 2.5% reduziert, 0% befreit
+    vat_rate = Column(Float, default=MWST_NORMAL)  # 8.1% normal, 2.6% reduziert, 0% befreit (seit 2024)
     unit = Column(String(20), default="Stk")
     # Schweizer KMU-Kontenplan: Buchungskonto für die Buchhaltung
     booking_account = Column(String(10), default="3400")  # 3400=Dienstleistungserlöse, 3200=Handelswarenerlöse

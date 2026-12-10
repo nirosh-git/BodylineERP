@@ -10,6 +10,7 @@ from app.auth import require_empfang, require_buero
 from datetime import date, timedelta
 from typing import Optional
 import json
+from app.config import MWST_NORMAL
 
 router = APIRouter(prefix="/contracts", tags=["contracts"])
 templates = get_templates()
@@ -57,7 +58,7 @@ async def contract_type_create(
     is_abo: bool = Form(False),
     is_punktekarte: bool = Form(False),
     punkte_total: int = Form(10),
-    vat_rate: float = Form(7.7),
+    vat_rate: float = Form(MWST_NORMAL),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
 ):
@@ -109,7 +110,7 @@ async def contract_type_update(
     is_abo: bool = Form(False),
     is_punktekarte: bool = Form(False),
     punkte_total: int = Form(10),
-    vat_rate: float = Form(7.7),
+    vat_rate: float = Form(MWST_NORMAL),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
 ):
@@ -211,7 +212,7 @@ def _create_invoices_for_contract(db: Session, contract: MemberContract, ctype: 
     from datetime import datetime
     member = db.query(Member).filter(Member.id == contract.member_id).first()
     total_price = ctype.price or 0.0
-    vat_rate = ctype.vat_rate or 7.7
+    vat_rate = (ctype.vat_rate if ctype.vat_rate is not None else MWST_NORMAL)
 
     if installment_count <= 1:
         installment_count = 1
@@ -247,12 +248,16 @@ def _create_invoices_for_contract(db: Session, contract: MemberContract, ctype: 
 
         inv_nr = f"{year}-{base_num + i:04d}"
 
-        # Referenznummer fuer Einzahlungsschein (BESR/QR)
-        ref_base = inv_nr.replace("-", "")
-        if member and member.kundennummer:
-            payment_ref = f"{member.kundennummer}{ref_base}"
-        else:
-            payment_ref = ref_base
+        # Referenz fuer die QR-Rechnung (QRR bei QR-IBAN, sonst RF-Referenz).
+        # Ohne konfigurierte IBAN: bisherige interne Referenz.
+        from app.services.qr_rechnung import zahlungsreferenz
+        payment_ref = zahlungsreferenz(inv_nr)
+        if not payment_ref:
+            ref_base = inv_nr.replace("-", "")
+            if member and member.kundennummer:
+                payment_ref = f"{member.kundennummer}{ref_base}"
+            else:
+                payment_ref = ref_base
 
         invoice = Invoice(
             member_id=contract.member_id,

@@ -50,7 +50,7 @@
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">MwSt %</label>
                     <input type="number" name="vat_rate" class="form-control" step="0.1" min="0"
-                           value="{{ article.vat_rate if article else '7.7' }}">
+                           value="{{ article.vat_rate if article else mwst_satz_normal }}">
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Einheit</label>

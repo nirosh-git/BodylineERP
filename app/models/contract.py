@@ -1,7 +1,8 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, Text, ForeignKey
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from datetime import datetime
 from app.database import Base
+from app.config import MWST_NORMAL
 
 
 class ContractType(Base):
@@ -19,7 +20,7 @@ class ContractType(Base):
     is_abo = Column(Boolean, default=True)
     is_punktekarte = Column(Boolean, default=False)
     punkte_total = Column(Integer, default=10)
-    vat_rate = Column(Float, default=7.7)
+    vat_rate = Column(Float, default=MWST_NORMAL)
     is_active = Column(Boolean, default=True)
 
     contracts = relationship("MemberContract", back_populates="contract_type")
@@ -44,7 +45,7 @@ class MemberContract(Base):
     # Ratenzahlung: Anzahl Raten (z.B. 3, 6, 12)
     installment_count = Column(Integer, default=1)
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=func.now())
+    created_at = Column(DateTime, default=datetime.now)
 
     member = relationship("Member", back_populates="contracts", foreign_keys=[member_id],
                           primaryjoin="MemberContract.member_id == Member.id")

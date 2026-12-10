@@ -21,7 +21,7 @@ if not exist "venv" (
 
 echo [2/4] Abhaengigkeiten installieren...
 call venv\Scripts\activate.bat
-pip install -r requirements.txt --quiet
+pip install -r requirements-desktop.txt --quiet
 
 echo [3/4] EXE erstellen mit PyInstaller...
 pyinstaller bodyline.spec --noconfirm

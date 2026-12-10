@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.article import Article
 from app.auth import require_empfang, require_buero
+from app.config import MWST_NORMAL
 
 router = APIRouter(prefix="/articles", tags=["articles"])
 templates = get_templates()
@@ -49,7 +50,7 @@ async def article_create(
     description: str = Form(""),
     article_type: str = Form("product"),
     price: float = Form(0.0),
-    vat_rate: float = Form(7.7),
+    vat_rate: float = Form(MWST_NORMAL),
     unit: str = Form("Stk"),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
@@ -93,7 +94,7 @@ async def article_update(
     description: str = Form(""),
     article_type: str = Form("product"),
     price: float = Form(0.0),
-    vat_rate: float = Form(7.7),
+    vat_rate: float = Form(MWST_NORMAL),
     unit: str = Form("Stk"),
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)

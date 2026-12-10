@@ -1,0 +1,135 @@
+"""
+Bodyline ERP – zentrale Konfiguration
+=====================================
+Alle Einstellungen kommen aus Umgebungsvariablen. Für den lokalen Betrieb
+kann zusätzlich eine Datei ".env" im Projektordner liegen (Vorlage:
+".env.example"). Bereits gesetzte Umgebungsvariablen haben Vorrang –
+so lässt sich dieselbe App lokal und später in der Cloud (Docker o.ä.)
+betreiben, ohne Code zu ändern.
+"""
+import os
+import secrets
+import sys
+import time
+
+
+def _project_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+PROJECT_DIR = _project_dir()
+
+
+def _load_dotenv(path: str) -> None:
+    """Minimaler .env-Parser (KEY=VALUE, # Kommentare), überschreibt nichts."""
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv(os.path.join(PROJECT_DIR, ".env"))
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    val = _env(name)
+    if not val:
+        return default
+    return val.lower() in ("1", "true", "yes", "ja", "on")
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(_env(name, str(default)))
+    except ValueError:
+        return default
+
+
+# ─── Zeitzone ───────────────────────────────────────────────────────────
+# Cloud-Server laufen meist in UTC. Alle Zeitstempel (Check-in, Kasse, …)
+# sollen aber Schweizer Lokalzeit sein. Auf Linux/macOS wird die
+# Prozess-Zeitzone gesetzt, damit datetime.now() Lokalzeit liefert.
+# Windows nutzt die Zeitzone des Rechners.
+TIMEZONE = _env("TZ", "Europe/Zurich")
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = TIMEZONE
+    time.tzset()
+
+
+# ─── Pfade ──────────────────────────────────────────────────────────────
+DATA_DIR = _env("BODYLINE_DATA_DIR", os.path.join(PROJECT_DIR, "data"))
+UPLOADS_DIR = _env("BODYLINE_UPLOADS_DIR", os.path.join(PROJECT_DIR, "uploads"))
+BACKUPS_DIR = _env("BODYLINE_BACKUPS_DIR", os.path.join(PROJECT_DIR, "backups"))
+for _d in (DATA_DIR, UPLOADS_DIR, BACKUPS_DIR):
+    os.makedirs(_d, exist_ok=True)
+
+
+# ─── Webserver ──────────────────────────────────────────────────────────
+HOST = _env("HOST", "127.0.0.1")
+PORT = _env_int("PORT", 8000)
+# Hinter HTTPS (Cloud) auf "true" setzen, damit das Session-Cookie nur
+# verschlüsselt übertragen wird.
+COOKIE_SECURE = _env_bool("COOKIE_SECURE", False)
+
+
+def _secret_key() -> str:
+    """SECRET_KEY aus der Umgebung, sonst einmalig zufällig erzeugen und im
+    Datenordner speichern (damit Logins einen Neustart überleben)."""
+    key = _env("SECRET_KEY")
+    if key:
+        return key
+    path = os.path.join(DATA_DIR, ".secret_key")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            stored = fh.read().strip()
+        if stored:
+            return stored
+    key = secrets.token_urlsafe(48)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(key)
+    return key
+
+
+SECRET_KEY = _secret_key()
+
+
+# ─── Check-in ───────────────────────────────────────────────────────────
+# Pflichtenheft 2.5.2: Vergessener Check-out wird auf Check-in + 60 Min.
+# gesetzt. Damit Mitglieder, die länger als eine Stunde trainieren, beim
+# Hinausgehen nicht neu eingecheckt werden, gilt ein Check-in erst nach
+# dieser Wartezeit (oder ab dem Folgetag) als "vergessen".
+AUTO_CHECKOUT_DAUER_MIN = _env_int("AUTO_CHECKOUT_DAUER_MIN", 60)
+AUTO_CHECKOUT_NACH_MIN = _env_int("AUTO_CHECKOUT_NACH_MIN", 240)
+
+
+# ─── Mehrwertsteuer (Schweiz, gültig seit 1.1.2024) ─────────────────────
+MWST_NORMAL = 8.1
+MWST_REDUZIERT = 2.6
+MWST_SAETZE = (MWST_NORMAL, MWST_REDUZIERT, 0.0)
+
+
+# ─── Firmendaten (Rechnungen, QR-Rechnung) ──────────────────────────────
+FIRMA_NAME = _env("FIRMA_NAME", "Bodyline Fitness Center")
+FIRMA_STRASSE = _env("FIRMA_STRASSE", "Musterstrasse")
+FIRMA_HAUSNR = _env("FIRMA_HAUSNR", "1")
+FIRMA_PLZ = _env("FIRMA_PLZ", "8000")
+FIRMA_ORT = _env("FIRMA_ORT", "Zürich")
+FIRMA_LAND = _env("FIRMA_LAND", "CH")
+FIRMA_TELEFON = _env("FIRMA_TELEFON", "+41 44 123 45 67")
+FIRMA_EMAIL = _env("FIRMA_EMAIL", "info@bodyline.ch")
+FIRMA_MWST_NR = _env("FIRMA_MWST_NR", "CHE-123.456.789 MWST")
+# IBAN oder QR-IBAN des Bodyline-Kontos. Leer = kein QR-Zahlteil.
+FIRMA_IBAN = _env("FIRMA_IBAN", "")

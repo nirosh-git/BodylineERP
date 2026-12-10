@@ -1,7 +1,8 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime, Date, Text, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from datetime import datetime
 from app.database import Base
+from app.config import MWST_NORMAL
 
 FINANZEN_SCHEMA = "finanzen"
 
@@ -21,7 +22,7 @@ class POSSale(Base):
     quantity = Column(Float, default=1)
     unit_price = Column(Float, nullable=False)
     # Steuerrelevante Felder
-    vat_rate = Column(Float, default=7.7)       # MwSt-Satz (7.7% normal, 2.5% reduziert, 0% befreit)
+    vat_rate = Column(Float, default=MWST_NORMAL)       # MwSt-Satz (8.1% normal, 2.6% reduziert, 0% befreit)
     vat_amount = Column(Float, default=0.0)      # MwSt-Betrag
     subtotal = Column(Float, default=0.0)        # Netto (ohne MwSt)
     total_price = Column(Float, nullable=False)  # Brutto (inkl. MwSt)
@@ -29,7 +30,7 @@ class POSSale(Base):
     payment_method = Column(String(20), nullable=False, default="bar")  # bar | karte | twint
     # Buchhaltung (Schweizer KMU-Kontenplan)
     booking_account = Column(String(10), default="3400")  # Dienstleistungserlös
-    sale_date = Column(DateTime, default=func.now())
+    sale_date = Column(DateTime, default=datetime.now)
     created_by_id = Column(Integer, nullable=True)    # → users.id (stammdaten)
     notes = Column(Text, nullable=True)
     # Storno
@@ -68,13 +69,13 @@ class CashRegisterClose(Base):
     transaction_count = Column(Integer, default=0)
     storno_count = Column(Integer, default=0)
     # MwSt-Aufschlüsselung
-    mwst_normal = Column(Float, default=0.0)       # 7.7%
-    mwst_reduziert = Column(Float, default=0.0)     # 2.5%
+    mwst_normal = Column(Float, default=0.0)       # Normalsatz
+    mwst_reduziert = Column(Float, default=0.0)     # reduzierter Satz
     netto_normal = Column(Float, default=0.0)
     netto_reduziert = Column(Float, default=0.0)
     # Meta – Cross-DB Referenz
     closed_by_id = Column(Integer, nullable=True)  # → users.id (stammdaten)
-    closed_at = Column(DateTime, default=func.now())
+    closed_at = Column(DateTime, default=datetime.now)
     notes = Column(Text, nullable=True)
 
     closed_by = relationship("User", foreign_keys=[closed_by_id],

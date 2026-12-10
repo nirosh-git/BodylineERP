@@ -24,3 +24,7 @@ app/static/barcodes/
 # Logs
 error.txt
 *.log
+
+# Konfiguration / Geheimnisse
+.env
+data/.secret_key

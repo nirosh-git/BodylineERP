@@ -203,7 +203,7 @@ function removeItem(i) {
 }
 
 document.getElementById('add-item-btn').addEventListener('click', function() {
-    items.push({ description: '', quantity: 1, unit_price: 0, vat_rate: 7.7 });
+    items.push({ description: '', quantity: 1, unit_price: 0, vat_rate: {{ mwst_satz_normal }} });
     renderItems();
     // Focus last description input
     const inputs = document.querySelectorAll('#items-body tr:last-child input');

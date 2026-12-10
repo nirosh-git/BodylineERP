@@ -26,6 +26,11 @@ class BodylineTemplates(Jinja2Templates):
 
 templates = BodylineTemplates(directory=os.path.join(BASE_DIR, "app", "templates"))
 
+# MwSt-Sätze zentral aus der Konfiguration (in allen Vorlagen verfügbar)
+from app.config import MWST_NORMAL, MWST_REDUZIERT  # noqa: E402
+templates.env.globals["mwst_satz_normal"] = MWST_NORMAL
+templates.env.globals["mwst_satz_reduziert"] = MWST_REDUZIERT
+
 
 def get_templates() -> BodylineTemplates:
     return templates

@@ -11,6 +11,7 @@ from app.auth import require_empfang, require_buero
 from datetime import date, datetime, timedelta
 from typing import Optional
 import json
+from app.config import MWST_NORMAL
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 templates = get_templates()
@@ -113,7 +114,7 @@ async def invoice_create(
 
     subtotal = sum(item.get("quantity", 1) * item.get("unit_price", 0) for item in items)
     vat_amount = sum(
-        item.get("quantity", 1) * item.get("unit_price", 0) * item.get("vat_rate", 7.7) / 100
+        item.get("quantity", 1) * item.get("unit_price", 0) * item.get("vat_rate", MWST_NORMAL) / 100
         for item in items
     )
     total = subtotal + vat_amount
@@ -318,6 +319,8 @@ async def invoice_pdf(
         raise HTTPException(status_code=404, detail="Rechnung nicht gefunden")
 
     from app.services.pdf_service import generate_invoice_pdf
+    from app.services.qr_rechnung import stelle_referenz_sicher
+    stelle_referenz_sicher(invoice, db)
     pdf_path = generate_invoice_pdf(invoice)
     return FileResponse(
         pdf_path,

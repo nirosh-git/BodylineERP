@@ -1,7 +1,8 @@
 from sqlalchemy import Column, Integer, String, Float, Boolean, Date, DateTime, Text, ForeignKey, JSON
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql import func
+from datetime import datetime
 from app.database import Base
+from app.config import MWST_NORMAL
 
 FINANZEN_SCHEMA = "finanzen"
 
@@ -23,8 +24,8 @@ class Invoice(Base):
     status = Column(String(20), default="draft")
     notes = Column(Text, nullable=True)
     payment_reference = Column(String(50), nullable=True)
-    created_at = Column(DateTime, default=func.now())
-    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
     member = relationship("Member", back_populates="invoices",
                           foreign_keys=[member_id],
@@ -46,7 +47,7 @@ class InvoiceItem(Base):
     description = Column(String(300), nullable=False)
     quantity = Column(Float, default=1.0)
     unit_price = Column(Float, default=0.0)
-    vat_rate = Column(Float, default=7.7)
+    vat_rate = Column(Float, default=MWST_NORMAL)
     total = Column(Float, default=0.0)
 
 
@@ -60,7 +61,7 @@ class Payment(Base):
     date = Column(Date, nullable=False)
     reference_nr = Column(String(100), nullable=True)
     notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=func.now())
+    created_at = Column(DateTime, default=datetime.now)
 
     invoice = relationship("Invoice", back_populates="payments")
 
@@ -74,6 +75,6 @@ class Reminder(Base):
     level = Column(Integer, default=1)
     sent_date = Column(Date, nullable=False)
     notes = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=func.now())
+    created_at = Column(DateTime, default=datetime.now)
 
     invoice = relationship("Invoice", back_populates="reminders")

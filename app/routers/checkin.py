@@ -359,17 +359,28 @@ async def checkin_history(
     })
 
 
-async def auto_checkout_job(db: Session):
-    """Background job: auto-checkout members after 60 minutes"""
-    cutoff = datetime.now() - timedelta(minutes=60)
+def auto_checkout_job(db: Session) -> int:
+    """Pflichtenheft 2.5.2: vergessene Check-outs pauschal abschliessen.
+
+    Ein offener Check-in gilt als vergessen, wenn er älter als
+    AUTO_CHECKOUT_NACH_MIN ist oder von einem früheren Tag stammt. Der
+    Check-out wird dann auf genau Check-in + AUTO_CHECKOUT_DAUER_MIN gesetzt
+    (nicht auf "jetzt"), damit die Aufenthaltsdauer stimmt.
+    """
+    from sqlalchemy import or_
+    from app.config import AUTO_CHECKOUT_DAUER_MIN, AUTO_CHECKOUT_NACH_MIN
+
+    now = datetime.now()
+    cutoff = now - timedelta(minutes=AUTO_CHECKOUT_NACH_MIN)
+    start_of_today = datetime.combine(now.date(), time.min)
     stale = db.query(CheckIn).filter(
         CheckIn.checkout_time.is_(None),
-        CheckIn.checkin_time < cutoff,
+        or_(CheckIn.checkin_time < cutoff, CheckIn.checkin_time < start_of_today),
     ).all()
     for checkin in stale:
-        checkin.checkout_time = datetime.now()
-        delta = checkin.checkout_time - checkin.checkin_time
-        checkin.duration_minutes = delta.total_seconds() / 60
-        checkin.notes = "Auto-Checkout (60 Min)"
-    db.commit()
+        checkin.checkout_time = checkin.checkin_time + timedelta(minutes=AUTO_CHECKOUT_DAUER_MIN)
+        checkin.duration_minutes = float(AUTO_CHECKOUT_DAUER_MIN)
+        checkin.notes = f"Auto-Checkout ({AUTO_CHECKOUT_DAUER_MIN} Min pauschal)"
+    if stale:
+        db.commit()
     return len(stale)

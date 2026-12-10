@@ -109,14 +109,14 @@
                     <tbody>
                         {% if netto_normal > 0 %}
                         <tr>
-                            <td>7.7% (Normalsatz)</td>
+                            <td>{{ mwst_satz_normal }}% (Normalsatz)</td>
                             <td class="text-end">CHF {{ "%.2f"|format(netto_normal) }}</td>
                             <td class="text-end">CHF {{ "%.2f"|format(mwst_normal) }}</td>
                         </tr>
                         {% endif %}
                         {% if netto_reduziert > 0 %}
                         <tr>
-                            <td>2.5% (reduziert)</td>
+                            <td>{{ mwst_satz_reduziert }}% (reduziert)</td>
                             <td class="text-end">CHF {{ "%.2f"|format(netto_reduziert) }}</td>
                             <td class="text-end">CHF {{ "%.2f"|format(mwst_reduziert) }}</td>
                         </tr>

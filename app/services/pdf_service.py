@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Optional
 
 import sys
+from app.config import MWST_NORMAL
 
 def _get_app_dir():
     if getattr(sys, 'frozen', False):
@@ -19,13 +20,15 @@ BASE_DIR = _get_app_dir()
 PDF_DIR = os.path.join(BASE_DIR, "app", "static", "pdfs")
 os.makedirs(PDF_DIR, exist_ok=True)
 
-COMPANY_NAME = "Bodyline Fitness Center"
-COMPANY_ADDRESS = "Musterstrasse 1"
-COMPANY_PLZ = "8000 Zürich"
-COMPANY_PHONE = "+41 44 123 45 67"
-COMPANY_EMAIL = "info@bodyline.ch"
-COMPANY_VAT = "CHE-123.456.789 MWST"
-COMPANY_IBAN = "CH56 0483 5012 3456 7800 9"
+# Firmendaten aus der Konfiguration (.env / Umgebungsvariablen)
+from app import config as _cfg
+COMPANY_NAME = _cfg.FIRMA_NAME
+COMPANY_ADDRESS = f"{_cfg.FIRMA_STRASSE} {_cfg.FIRMA_HAUSNR}".strip()
+COMPANY_PLZ = f"{_cfg.FIRMA_PLZ} {_cfg.FIRMA_ORT}".strip()
+COMPANY_PHONE = _cfg.FIRMA_TELEFON
+COMPANY_EMAIL = _cfg.FIRMA_EMAIL
+COMPANY_VAT = _cfg.FIRMA_MWST_NR
+COMPANY_IBAN = _cfg.FIRMA_IBAN
 
 
 def generate_invoice_pdf(invoice) -> str:
@@ -135,7 +138,7 @@ def generate_invoice_pdf(invoice) -> str:
     for item in items:
         qty = item.get("quantity", 1)
         price = item.get("unit_price", 0)
-        vat = item.get("vat_rate", 7.7)
+        vat = item.get("vat_rate", MWST_NORMAL)
         total = qty * price * (1 + vat / 100)
         item_rows.append([
             item.get("description", ""),
@@ -192,13 +195,29 @@ def generate_invoice_pdf(invoice) -> str:
     # Payment details
     story.append(HRFlowable(width="100%", thickness=1, color=HexColor("#dee2e6")))
     story.append(Spacer(1, 3 * mm))
-    story.append(Paragraph(
-        f"Zahlbar innert 30 Tagen auf IBAN: <b>{COMPANY_IBAN}</b> | {COMPANY_NAME} | {COMPANY_PLZ}",
-        small_style
-    ))
+    due_txt = f"bis {invoice.due_date.strftime('%d.%m.%Y')}" if invoice.due_date else "innert 30 Tagen"
+    if COMPANY_IBAN:
+        story.append(Paragraph(
+            f"Zahlbar {due_txt} mit dem untenstehenden QR-Zahlteil "
+            f"(IBAN {COMPANY_IBAN}, {COMPANY_NAME}).",
+            small_style
+        ))
+    else:
+        story.append(Paragraph(
+            f"Zahlbar {due_txt}. <font color='#e74c3c'><b>Hinweis: Keine IBAN konfiguriert "
+            f"(FIRMA_IBAN) – QR-Zahlteil fehlt.</b></font>",
+            small_style
+        ))
 
-    if invoice.payment_reference:
-        story.append(Paragraph(f"Referenz-Nr: <b>{invoice.payment_reference}</b>", small_style))
+    # QR-Zahlteil (Swiss QR-bill) am unteren Rand der letzten Seite
+    from app.services.qr_rechnung import qr_zahlteil, qr_flowable
+    from reportlab.platypus import CondPageBreak
+    drawing = qr_zahlteil(invoice)
+    if drawing is not None:
+        # Zahlteil ist 106 mm hoch und beginnt am Seitenrand; der Rahmen endet
+        # bei bottomMargin → so viel Restplatz muss frei sein.
+        story.append(CondPageBreak(106 * mm - doc.bottomMargin + 4 * mm))
+        story.append(qr_flowable(drawing))
 
     doc.build(story)
     return filepath
@@ -666,7 +685,7 @@ def generate_receipt_pdf(sales: list, receipt_nr: str) -> str:
         total_mwst += (s.vat_amount or 0.0)
         total_netto += (s.subtotal or line_total)
 
-        vr = s.vat_rate or 7.7
+        vr = (s.vat_rate if s.vat_rate is not None else MWST_NORMAL)
         if vr not in mwst_breakdown:
             mwst_breakdown[vr] = {"netto": 0.0, "mwst": 0.0}
         mwst_breakdown[vr]["netto"] += (s.subtotal or 0.0)

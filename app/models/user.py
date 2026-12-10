@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime
-from sqlalchemy.sql import func
+from datetime import datetime
 from app.database import Base
 
 
@@ -13,5 +13,5 @@ class User(Base):
     role = Column(Integer, default=1, nullable=False)
     full_name = Column(String(100), nullable=True)
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=func.now())
+    created_at = Column(DateTime, default=datetime.now)
     last_login = Column(DateTime, nullable=True)

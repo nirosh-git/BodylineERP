@@ -12,6 +12,7 @@ from app.models.article import Article
 from app.models.member import Member
 from app.auth import require_empfang, require_buero
 from datetime import datetime, date, timedelta
+from app.config import MWST_NORMAL
 
 router = APIRouter(prefix="/pos", tags=["pos"])
 templates = get_templates()
@@ -150,12 +151,12 @@ async def pos_process_sale(
         unit_price = float(item.get("unit_price", 0))
         total_price = round(quantity * unit_price, 2)
 
-        vat_rate = 7.7
+        vat_rate = MWST_NORMAL
         booking_account = "3400"
         if article_id:
             art = db.query(Article).filter(Article.id == article_id).first()
             if art:
-                vat_rate = art.vat_rate or 7.7
+                vat_rate = (art.vat_rate if art.vat_rate is not None else MWST_NORMAL)
                 booking_account = art.booking_account or _booking_account_for_type(art.article_type)
 
         vat_calc = _calc_vat(total_price, vat_rate)
@@ -271,7 +272,7 @@ async def pos_tagesabschluss_form(
             totals[pm] += s.total_price
         total_mwst += (s.vat_amount or 0.0)
         total_netto += (s.subtotal or s.total_price)
-        vr = s.vat_rate or 7.7
+        vr = (s.vat_rate if s.vat_rate is not None else MWST_NORMAL)
         if vr >= 5.0:
             mwst_normal += (s.vat_amount or 0.0)
             netto_normal += (s.subtotal or 0.0)
@@ -337,10 +338,10 @@ async def pos_tagesabschluss_save(
     tot_twint = sum(s.total_price for s in sales if s.payment_method == "twint")
     tot_mwst = sum((s.vat_amount or 0.0) for s in sales)
     tot_netto = sum((s.subtotal or s.total_price) for s in sales)
-    mwst_n = sum((s.vat_amount or 0.0) for s in sales if (s.vat_rate or 7.7) >= 5.0)
-    mwst_r = sum((s.vat_amount or 0.0) for s in sales if 0 < (s.vat_rate or 7.7) < 5.0)
-    netto_n = sum((s.subtotal or 0.0) for s in sales if (s.vat_rate or 7.7) >= 5.0)
-    netto_r = sum((s.subtotal or 0.0) for s in sales if 0 < (s.vat_rate or 7.7) < 5.0)
+    mwst_n = sum((s.vat_amount or 0.0) for s in sales if (s.vat_rate if s.vat_rate is not None else MWST_NORMAL) >= 5.0)
+    mwst_r = sum((s.vat_amount or 0.0) for s in sales if 0 < (s.vat_rate if s.vat_rate is not None else MWST_NORMAL) < 5.0)
+    netto_n = sum((s.subtotal or 0.0) for s in sales if (s.vat_rate if s.vat_rate is not None else MWST_NORMAL) >= 5.0)
+    netto_r = sum((s.subtotal or 0.0) for s in sales if 0 < (s.vat_rate if s.vat_rate is not None else MWST_NORMAL) < 5.0)
 
     cash_amt = None
     cash_diff = None
@@ -404,7 +405,7 @@ async def pos_finanzen(
     account_totals = {}
 
     for s in sales:
-        vr = s.vat_rate or 7.7
+        vr = (s.vat_rate if s.vat_rate is not None else MWST_NORMAL)
         netto = s.subtotal or s.total_price
         mwst = s.vat_amount or 0.0
         brutto = s.total_price
@@ -493,7 +494,7 @@ async def pos_export_csv(
             s.receipt_nr or "", s.sale_date.strftime("%d.%m.%Y %H:%M") if s.sale_date else "",
             s.member.full_name if s.member else "", s.article_name, s.quantity,
             f"{s.unit_price:.2f}", f"{(s.subtotal or s.total_price):.2f}",
-            f"{(s.vat_rate or 7.7):.1f}", f"{(s.vat_amount or 0.0):.2f}",
+            f"{(s.vat_rate if s.vat_rate is not None else MWST_NORMAL):.1f}", f"{(s.vat_amount or 0.0):.2f}",
             f"{s.total_price:.2f}", s.payment_method, s.booking_account or "3400", s.notes or "",
         ])
     output.seek(0)

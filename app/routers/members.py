@@ -25,9 +25,8 @@ def _get_user_dir():
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-UPLOAD_DIR = os.path.join(
-    os.environ.get("BODYLINE_UPLOADS_DIR", os.path.join(_get_user_dir(), "uploads")),
-    "photos"
+from app.config import UPLOADS_DIR as _UPLOADS_DIR
+UPLOAD_DIR = os.path.join(_UPLOADS_DIR, "photos"
 )
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
