@@ -176,3 +176,35 @@
 .tr-tabelle th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); font-weight: 700; padding: 6px 0; }
 .tr-tabelle td { padding: 10px 0; border-top: 1px solid var(--border); }
 .tr-tabelle th:not(:first-child), .tr-tabelle td:not(:first-child) { text-align: right; }
+
+/* ── Training: Gerät & Einstellungen ── */
+.tr-geraet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.tr-geraet-name { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; color: var(--text); }
+.tr-geraet-nr { font-weight: 700; color: var(--primary); white-space: nowrap; }
+.tr-geraet-name { flex-wrap: wrap; }
+.tr-einst { display: inline-flex; align-items: baseline; padding: 2px 8px; border-radius: 999px; font-size: .8125rem;
+  background: var(--surface-2, rgba(255,255,255,.06)); border: 1px solid var(--border, rgba(255,255,255,.12));
+  font-variant-numeric: tabular-nums; }
+.tr-einst b { color: var(--primary); font-weight: 700; }
+.tr-geraet.is-gross { margin: 4px 0 8px; gap: 8px; }
+.tr-geraet.is-gross .tr-geraet-name { font-size: 1rem; font-weight: 600; }
+.tr-geraet.is-gross .tr-einst { font-size: .9375rem; padding: 4px 12px; }
+.tr-geraet-form { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tr-geraet-felder { display: grid; grid-template-columns: 1fr 96px; gap: 8px; }
+.tr-einst-felder { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.tr-einst-felder .form-label { font-weight: 700; color: var(--primary); margin-bottom: 2px; }
+.tr-einst-felder .form-select { padding-left: 8px; padding-right: 24px; background-position: right 6px center; }
+
+/* ── Training: Reihenfolge ziehen ── */
+.tr-eintraege .tr-eintrag { position: relative; }
+.tr-griff { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 44px;
+  margin-left: -6px; border: 0; background: transparent; color: var(--text-muted); cursor: grab; touch-action: none;
+  border-radius: 8px; flex-shrink: 0; }
+.tr-griff:hover, .tr-griff:focus-visible { color: var(--primary); background: rgba(255,255,255,.05); }
+.tr-griff:active { cursor: grabbing; }
+.tr-eintrag.is-ziehen { z-index: 5; background: var(--surface-2, #1f232b); box-shadow: 0 10px 28px rgba(0,0,0,.45);
+  border-radius: 12px; transition: box-shadow .15s; }
+.tr-eintraege.is-sortieren { user-select: none; -webkit-user-select: none; }
+.tr-eintraege.is-sortieren .tr-eintrag:not(.is-ziehen) { transition: transform .12s; }
+.tr-sort-hinweis { display: flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .tr-eintrag.is-ziehen, .tr-eintraege.is-sortieren .tr-eintrag { transition: none; } }

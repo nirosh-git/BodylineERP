@@ -50,21 +50,27 @@
 
   {% if tag.eintraege %}
   <a href="/portal/training/tag/{{ tag.id }}/start" class="btn btn-primary w-100 mb-2">{{ ui.icon('flame') }} Training starten</a>
-  <ol class="pt-list tr-eintraege">
+  {% if tag.eintraege | length > 1 %}<p class="small pt-muted mb-1 tr-sort-hinweis">{{ ui.icon('grip', 'bl-icon-sm') }} Zum Umsortieren am Griff ziehen oder die Pfeile nutzen.</p>{% endif %}
+  <ol class="pt-list tr-eintraege" data-tr-sortierbar="{{ tag.id }}">
     {% for e in tag.eintraege %}
-    <li id="e-{{ e.id }}" class="tr-eintrag">
+    <li id="e-{{ e.id }}" class="tr-eintrag" data-id="{{ e.id }}">
+      {% if tag.eintraege | length > 1 %}
+      <button type="button" class="tr-griff" data-tr-griff aria-label="{{ e.uebung.name }} verschieben – Pfeiltasten hoch/runter"
+              title="Ziehen zum Umsortieren">{{ ui.icon('grip') }}</button>
+      {% endif %}
       <div class="tr-eintrag-main">
         <a href="/portal/training/uebung/{{ e.uebung_id }}" class="tr-eintrag-name">{{ e.uebung.name }}</a>
         <span class="d-block small pt-muted">{{ tm.eintrag_meta(e) }}</span>
+        {{ tm.geraet(e) }}
         {% if e.notiz %}<span class="d-block small tr-notiz">{{ e.notiz }}</span>{% endif %}
       </div>
       <div class="tr-eintrag-ctrl">
         <form method="POST" action="/portal/training/eintrag/{{ e.id }}/hoch">
-          <button type="submit" class="tr-icon-btn" aria-label="{{ e.uebung.name }} nach oben verschieben" {{ 'disabled' if loop.first }}>
+          <button type="submit" class="tr-icon-btn" data-tr-hoch aria-label="{{ e.uebung.name }} nach oben verschieben" {{ 'disabled' if loop.first }}>
             {{ ui.icon('chevron-down', 'tr-rot180') }}</button>
         </form>
         <form method="POST" action="/portal/training/eintrag/{{ e.id }}/runter">
-          <button type="submit" class="tr-icon-btn" aria-label="{{ e.uebung.name }} nach unten verschieben" {{ 'disabled' if loop.last }}>
+          <button type="submit" class="tr-icon-btn" data-tr-runter aria-label="{{ e.uebung.name }} nach unten verschieben" {{ 'disabled' if loop.last }}>
             {{ ui.icon('chevron-down') }}</button>
         </form>
         <button type="button" class="tr-icon-btn" data-bs-toggle="collapse" data-bs-target="#edit-{{ e.id }}"
@@ -89,12 +95,51 @@
             <label class="form-label" for="p-{{ e.id }}">Pause (s)</label>
             <input id="p-{{ e.id }}" name="pause" type="number" inputmode="numeric" min="0" max="900" step="5" class="form-control" value="{{ e.pause_s if e.pause_s is not none else '' }}">
           </div>
+          <fieldset class="tr-span-2 tr-geraet-form">
+            <legend class="form-label mb-1">Gerät im Studio <span class="pt-muted">(optional)</span></legend>
+            <div class="tr-geraet-felder">
+              <div>
+                <label class="form-label small" for="gn-{{ e.id }}">Gerät</label>
+                <input id="gn-{{ e.id }}" name="geraet_name" class="form-control" maxlength="60" value="{{ e.geraet_name or '' }}"
+                       placeholder="z. B. Beinpresse" autocomplete="off">
+              </div>
+              <div>
+                <label class="form-label small" for="gnr-{{ e.id }}">Nummer</label>
+                <input id="gnr-{{ e.id }}" name="geraet_nr" class="form-control" maxlength="20" value="{{ e.geraet_nr or '' }}"
+                       placeholder="z. B. 12" autocomplete="off">
+              </div>
+            </div>
+            <div class="tr-einst-felder" role="group" aria-label="Einstellungen am Gerät, Stufe 1 bis 10">
+              {% for k in ('a', 'b', 'c', 'd') %}
+              {% set wert = e['einst_' ~ k] %}
+              <div>
+                <label class="form-label small" for="ei{{ k }}-{{ e.id }}">{{ k | upper }}</label>
+                <select id="ei{{ k }}-{{ e.id }}" name="einst_{{ k }}" class="form-select" aria-label="Einstellung {{ k | upper }}, Stufe">
+                  <option value="">–</option>
+                  {% for s in range(1, 11) %}<option value="{{ s }}" {{ 'selected' if wert == s }}>{{ s }}</option>{% endfor %}
+                </select>
+              </div>
+              {% endfor %}
+            </div>
+            <p class="small pt-muted mb-0 mt-1">Einstellungen A–D je Stufe 1–10, z. B. Sitzhöhe, Rückenlehne, Hebelarm.</p>
+          </fieldset>
           <div class="tr-span-2">
             <label class="form-label" for="n-{{ e.id }}">Notiz</label>
-            <input id="n-{{ e.id }}" name="notiz" class="form-control" maxlength="300" value="{{ e.notiz or '' }}" placeholder="z. B. Sitzhöhe 4">
+            <input id="n-{{ e.id }}" name="notiz" class="form-control" maxlength="300" value="{{ e.notiz or '' }}" placeholder="z. B. Griff eng">
           </div>
           <button type="submit" class="btn btn-primary tr-span-2">Speichern</button>
         </form>
+        {% if plan.tage | length > 1 %}
+        <form method="POST" action="/portal/training/eintrag/{{ e.id }}/tag" class="tr-form mt-2">
+          <label class="form-label" for="zt-{{ e.id }}">Auf anderen Trainingstag verschieben</label>
+          <div class="d-flex gap-2">
+            <select id="zt-{{ e.id }}" name="tag_id" class="form-select">
+              {% for t2 in plan.tage if t2.id != tag.id %}<option value="{{ t2.id }}">{{ t2.name }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-secondary">Verschieben</button>
+          </div>
+        </form>
+        {% endif %}
         <form method="POST" action="/portal/training/eintrag/{{ e.id }}/loeschen" class="mt-2"
               onsubmit='return confirm({{ ("«" ~ e.uebung.name ~ "» aus " ~ tag.name ~ " entfernen?") | tojson }})'>
           <button type="submit" class="btn btn-outline-danger w-100">{{ ui.icon('trash') }} Übung entfernen</button>
@@ -135,4 +180,118 @@
 <form method="POST" action="/portal/training/plan/{{ plan.id }}/tage">
   <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('plus') }} Trainingstag hinzufügen</button>
 </form>
+{% endblock %}
+
+{% block scripts %}
+<div class="visually-hidden" aria-live="polite" id="tr-sort-status"></div>
+<script>
+(() => {
+  const status = document.getElementById('tr-sort-status');
+  const ansage = (t) => { status.textContent = ''; setTimeout(() => status.textContent = t, 30); };
+  const name = (li) => (li.querySelector('.tr-eintrag-name') || {}).textContent || 'Übung';
+
+  function pfeileAktualisieren(liste) {
+    const items = [...liste.children];
+    items.forEach((li, i) => {
+      const h = li.querySelector('[data-tr-hoch]'), r = li.querySelector('[data-tr-runter]');
+      if (h) h.disabled = i === 0;
+      if (r) r.disabled = i === items.length - 1;
+    });
+  }
+
+  async function speichern(liste, vorher) {
+    const ids = [...liste.children].map(li => li.dataset.id).join(',');
+    if (ids === vorher) return;
+    try {
+      const r = await fetch(`/portal/training/tag/${liste.dataset.trSortierbar}/reihenfolge`, {
+        method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: new URLSearchParams({ids}), credentials: 'same-origin'});
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.meldung || 'Speichern fehlgeschlagen');
+      ansage('Reihenfolge gespeichert.');
+    } catch (e) {
+      alert(e.message + ' – die Seite wird neu geladen.');
+      location.reload();
+    }
+  }
+
+  document.querySelectorAll('[data-tr-sortierbar]').forEach((liste) => {
+    let zieh = null;
+
+    liste.addEventListener('pointerdown', (ev) => {
+      const griff = ev.target.closest('[data-tr-griff]');
+      if (!griff || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+      const li = griff.closest('li');
+      ev.preventDefault();
+      griff.setPointerCapture(ev.pointerId);
+      zieh = {li, griff, vorher: [...liste.children].map(x => x.dataset.id).join(','), y: ev.clientY, versatz: 0};
+      li.classList.add('is-ziehen');
+      liste.classList.add('is-sortieren');
+    });
+
+    liste.addEventListener('pointermove', (ev) => {
+      if (!zieh) return;
+      const {li} = zieh;
+      zieh.versatz += ev.clientY - zieh.y; zieh.y = ev.clientY;
+      li.style.transform = `translateY(${zieh.versatz}px)`;
+      const vor = li.previousElementSibling, nach = li.nextElementSibling;
+      const mitte = (el) => { const b = el.getBoundingClientRect(); return b.top + b.height / 2; };
+      const top = li.getBoundingClientRect();
+      if (vor && top.top < mitte(vor)) {
+        const h = vor.getBoundingClientRect().height + 8;
+        liste.insertBefore(li, vor); zieh.versatz += h; li.style.transform = `translateY(${zieh.versatz}px)`;
+      } else if (nach && top.bottom > mitte(nach)) {
+        const h = nach.getBoundingClientRect().height + 8;
+        liste.insertBefore(nach, li); zieh.versatz -= h; li.style.transform = `translateY(${zieh.versatz}px)`;
+      }
+      // am Rand automatisch scrollen
+      if (ev.clientY < 90) window.scrollBy(0, -12);
+      else if (ev.clientY > window.innerHeight - 110) window.scrollBy(0, 12);
+    });
+
+    const ende = () => {
+      if (!zieh) return;
+      const {li, vorher} = zieh;
+      li.style.transform = ''; li.classList.remove('is-ziehen'); liste.classList.remove('is-sortieren');
+      zieh = null;
+      pfeileAktualisieren(liste);
+      speichern(liste, vorher);
+    };
+    liste.addEventListener('pointerup', ende);
+    liste.addEventListener('pointercancel', ende);
+
+    // Tastatur: Griff fokussieren, Pfeil hoch/runter
+    liste.addEventListener('keydown', (ev) => {
+      const griff = ev.target.closest('[data-tr-griff]');
+      if (!griff || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+      ev.preventDefault();
+      const li = griff.closest('li');
+      const vorher = [...liste.children].map(x => x.dataset.id).join(',');
+      if (ev.key === 'ArrowUp' && li.previousElementSibling) liste.insertBefore(li, li.previousElementSibling);
+      else if (ev.key === 'ArrowDown' && li.nextElementSibling) liste.insertBefore(li.nextElementSibling, li);
+      else return;
+      griff.focus();
+      pfeileAktualisieren(liste);
+      const pos = [...liste.children].indexOf(li) + 1;
+      ansage(`${name(li)}: Position ${pos} von ${liste.children.length}.`);
+      speichern(liste, vorher);
+    });
+
+    // Pfeil-Buttons ohne Neuladen
+    liste.addEventListener('submit', (ev) => {
+      const btn = ev.submitter || ev.target.querySelector('button');
+      const hoch = btn && btn.hasAttribute('data-tr-hoch'), runter = btn && btn.hasAttribute('data-tr-runter');
+      if (!hoch && !runter) return;
+      ev.preventDefault();
+      const li = ev.target.closest('li');
+      const vorher = [...liste.children].map(x => x.dataset.id).join(',');
+      if (hoch && li.previousElementSibling) liste.insertBefore(li, li.previousElementSibling);
+      if (runter && li.nextElementSibling) liste.insertBefore(li.nextElementSibling, li);
+      pfeileAktualisieren(liste);
+      (btn.disabled ? li.querySelector(hoch ? '[data-tr-runter]' : '[data-tr-hoch]') : btn).focus();
+      speichern(liste, vorher);
+    });
+  });
+})();
+</script>
 {% endblock %}

@@ -21,6 +21,20 @@
 {%- if e.pause_s %} · Pause <span class="tabular">{{ e.pause_s }} s</span>{% endif %}
 {%- endmacro %}
 
+{#- «Nr. 12 · Beinpresse» + Chips «A 1» «B 4» -#}
+{% macro geraet(e, gross=False) -%}
+{%- if e.hat_geraet %}
+<div class="tr-geraet{{ ' is-gross' if gross }}">
+  {%- if e.geraet_nr or e.geraet_name %}
+  <span class="tr-geraet-name">{{ ui.icon('settings', 'bl-icon-sm') }}
+    {%- if e.geraet_nr %}<span class="tr-geraet-nr tabular">Nr. {{ e.geraet_nr }}</span>{% endif %}
+    {%- if e.geraet_name %} {{ e.geraet_name }}{% endif %}</span>
+  {%- endif %}
+  {%- for k, v in e.einstellungen %}<span class="tr-einst" title="Einstellung {{ k }}: Stufe {{ v }}"><b>{{ k }}</b>&thinsp;{{ v }}</span>{% endfor %}
+</div>
+{%- endif %}
+{%- endmacro %}
+
 {% macro dauer(min) -%}
 {%- if min is none %}–{% elif min < 60 %}{{ min }} Min.{% else %}{{ min // 60 }} Std. {{ '%02d' % (min % 60) }} Min.{% endif -%}
 {%- endmacro %}

@@ -38,6 +38,7 @@
       <h2 class="tr-h2" id="u-titel-{{ e.id }}">{{ v.uebung.name }}</h2>
       <span class="tr-badge is-soft tabular" data-tr-zaehler>0/{{ v.saetze | length }}</span>
     </div>
+    {{ tm.geraet(e, gross=True) }}
     <p class="small pt-muted mb-1">Ziel: {{ tm.eintrag_meta(e) }}</p>
     {% if e.notiz %}<p class="small tr-notiz mb-1">{{ e.notiz }}</p>{% endif %}
     <p class="small pt-muted mb-2">

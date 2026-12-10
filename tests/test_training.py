@@ -421,6 +421,89 @@ def test_zusammenfassung():
 
 
 # ── Zugriff ──────────────────────────────────────────────────────────────────
+def test_geraet_einstellungen_reihenfolge_und_tagwechsel():
+    r = KUNDE_A.post("/portal/training/plaene", data={"name": "Geräte-Plan"})
+    pid = _plan_id_aus(r)
+    KUNDE_A.post(f"/portal/training/plan/{pid}/tage")
+    s = _s()
+    tag_a, tag_b = [t.id for t in s.get(TrainingPlan, pid).tage]
+    s.close()
+    ids = [_uebung_id(n) for n in ("Beinpresse", "Beinstrecker", "Beinbeuger liegend")]
+    for uid in ids:
+        assert KUNDE_A.post(f"/portal/training/tag/{tag_a}/uebungen", data={"uebung_id": uid}).status_code == 303
+    s = _s()
+    e1, e2, e3 = [e.id for e in s.get(TrainingTag, tag_a).eintraege]
+    s.close()
+
+    # Gerät, Nummer, Einstellungen A–D, Gewicht in kg
+    r = KUNDE_A.post(f"/portal/training/eintrag/{e1}/speichern", data={
+        "saetze": "3", "wiederholungen": "10", "gewicht": "82,5", "pause": "90",
+        "geraet_name": "Beinpresse <Technogym>", "geraet_nr": "12", "einst_a": "1", "einst_b": "4", "einst_c": "", "einst_d": "10"})
+    assert r.status_code == 303
+    s = _s()
+    e = s.get(TrainingPlanUebung, e1)
+    assert (e.geraet_name, e.geraet_nr, e.einst_a, e.einst_b, e.einst_c, e.einst_d, e.gewicht_kg) == \
+        ("Beinpresse <Technogym>", "12", 1, 4, None, 10, 82.5)
+    assert e.einstellungen == [("A", 1), ("B", 4), ("D", 10)]
+    s.close()
+    # Stufe ausserhalb 1–10 → Fehler, nichts geändert
+    r = KUNDE_A.post(f"/portal/training/eintrag/{e1}/speichern", data={"saetze": "5", "einst_a": "11"})
+    assert r.status_code == 303
+    assert KUNDE_A.get(f"/portal/training/plan/{pid}").text.count("Stufe 1 bis 10") >= 1
+    s = _s()
+    assert s.get(TrainingPlanUebung, e1).saetze == 3 and s.get(TrainingPlanUebung, e1).einst_a == 1
+    s.close()
+    seite = KUNDE_A.get(f"/portal/training/plan/{pid}").text
+    assert "Nr. 12" in seite and "Beinpresse &lt;Technogym&gt;" in seite and "<b>B</b>&thinsp;4" in seite
+    _keine_fehlerseite(KUNDE_A.get(f"/portal/training/tag/{tag_a}/start"))
+    assert "Nr. 12" in KUNDE_A.get(f"/portal/training/tag/{tag_a}/start").text
+    assert "Nr. 12" in _staff().get(f"/members/{AID}/training").text
+
+    # Gleiche Übung in einem anderen Plan: Gerät und Einstellungen werden übernommen
+    KUNDE_A.post(f"/portal/training/tag/{tag_b}/uebungen", data={"uebung_id": ids[0]})
+    s = _s()
+    neu = s.get(TrainingTag, tag_b).eintraege[-1]
+    assert (neu.geraet_nr, neu.einst_b, neu.gewicht_kg) == ("12", 4, 82.5)
+    neu_id = neu.id
+    s.close()
+    KUNDE_A.post(f"/portal/training/eintrag/{neu_id}/loeschen")
+
+    # Duplizieren kopiert die Gerätedaten
+    r = KUNDE_A.post(f"/portal/training/plan/{pid}/duplizieren")
+    s = _s()
+    kopie = s.get(TrainingPlan, _plan_id_aus(r))
+    assert kopie.tage[0].eintraege[0].einst_d == 10
+    s.close()
+
+    # Reihenfolge per Ziehen (fetch)
+    r = KUNDE_A.post(f"/portal/training/tag/{tag_a}/reihenfolge", data={"ids": f"{e3},{e1},{e2}"})
+    assert r.status_code == 200 and '"ok":true' in r.text.replace(" ", "")
+    s = _s()
+    assert [e.id for e in s.get(TrainingTag, tag_a).eintraege] == [e3, e1, e2]
+    s.close()
+    assert KUNDE_A.post(f"/portal/training/tag/{tag_a}/reihenfolge", data={"ids": f"{e3},{e1}"}).status_code == 409
+    assert KUNDE_A.post(f"/portal/training/tag/{tag_a}/reihenfolge", data={"ids": "x"}).status_code == 409
+    assert KUNDE_B.post(f"/portal/training/tag/{tag_a}/reihenfolge", data={"ids": f"{e1},{e2},{e3}"}).status_code == 404
+    s = _s()
+    assert [e.id for e in s.get(TrainingTag, tag_a).eintraege] == [e3, e1, e2]
+    s.close()
+
+    # Auf anderen Tag verschieben
+    r = KUNDE_A.post(f"/portal/training/eintrag/{e1}/tag", data={"tag_id": tag_b})
+    assert r.status_code == 303
+    s = _s()
+    assert [e.id for e in s.get(TrainingTag, tag_a).eintraege] == [e3, e2]
+    assert [e.position for e in s.get(TrainingTag, tag_a).eintraege] == [0, 1]
+    assert s.get(TrainingTag, tag_b).eintraege[-1].id == e1
+    fremder_tag = s.query(TrainingTag).join(TrainingPlan).filter(TrainingPlan.id == kopie.id).first().id
+    s.close()
+    # Nicht in einen anderen Plan
+    KUNDE_A.post(f"/portal/training/eintrag/{e1}/tag", data={"tag_id": fremder_tag})
+    s = _s()
+    assert s.get(TrainingPlanUebung, e1).tag_id == tag_b
+    s.close()
+
+
 def test_fremder_kunde_bekommt_404():
     pid, tage = _vorlage_plan()
     tag_id, _, eintraege = tage[0]

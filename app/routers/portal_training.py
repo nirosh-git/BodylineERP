@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -239,9 +239,16 @@ def eigene_uebung(tag_id: int, name: str = Form(""), muskelgruppe: str = Form(""
 @router.post("/eintrag/{eintrag_id}/speichern")
 def eintrag_speichern(eintrag_id: int, saetze: str = Form("3"), wiederholungen: str = Form(""),
                       gewicht: str = Form(""), pause: str = Form(""), notiz: str = Form(""),
+                      geraet_name: str = Form(""), geraet_nr: str = Form(""),
+                      einst_a: str = Form(""), einst_b: str = Form(""), einst_c: str = Form(""), einst_d: str = Form(""),
                       db: Session = Depends(get_db), member: Member = Depends(require_kunde)):
     e = _eintrag(db, member, eintrag_id)
-    tr.eintrag_aktualisieren(e, saetze, wiederholungen, gewicht, pause, notiz)
+    try:
+        tr.eintrag_aktualisieren(e, saetze, wiederholungen, gewicht, pause, notiz, geraet_name, geraet_nr,
+                                 {"a": einst_a, "b": einst_b, "c": einst_c, "d": einst_d})
+    except tr.TrainingFehler as f:
+        db.rollback()
+        return _weiter(_plan_url(e.tag.plan_id, f"e-{e.id}"), str(f), ok=False)
     db.commit()
     return _weiter(_plan_url(e.tag.plan_id, f"e-{e.id}"), f"«{e.uebung.name}» gespeichert.")
 
@@ -260,6 +267,37 @@ def eintrag_runter(eintrag_id: int, db: Session = Depends(get_db), member: Membe
     tr.eintrag_verschieben(db, e, +1)
     db.commit()
     return _weiter(_plan_url(e.tag.plan_id, f"e-{e.id}"))
+
+
+@router.post("/tag/{tag_id}/reihenfolge")
+def tag_reihenfolge(tag_id: int, ids: str = Form(""), db: Session = Depends(get_db),
+                    member: Member = Depends(require_kunde)):
+    """Vom Ziehen im Plan-Editor (fetch): ids = «5,3,8»."""
+    tag = _tag(db, member, tag_id)
+    try:
+        liste = [int(x) for x in ids.split(",") if x.strip()]
+        tr.reihenfolge_setzen(db, tag, liste)
+    except (ValueError, tr.TrainingFehler) as f:
+        db.rollback()
+        text = str(f) if isinstance(f, tr.TrainingFehler) else "Ungültige Reihenfolge."
+        return JSONResponse({"ok": False, "meldung": text}, status_code=409)
+    db.commit()
+    return JSONResponse({"ok": True})
+
+
+@router.post("/eintrag/{eintrag_id}/tag")
+def eintrag_tag_wechseln(eintrag_id: int, tag_id: int = Form(...), db: Session = Depends(get_db),
+                         member: Member = Depends(require_kunde)):
+    e = _eintrag(db, member, eintrag_id)
+    ziel = _tag(db, member, tag_id)
+    plan_id, name = e.tag.plan_id, e.uebung.name
+    try:
+        tr.eintrag_zu_tag(db, e, ziel)
+    except tr.TrainingFehler as f:
+        db.rollback()
+        return _weiter(_plan_url(plan_id, f"e-{e.id}"), str(f), ok=False)
+    db.commit()
+    return _weiter(_plan_url(plan_id, f"e-{e.id}"), f"«{name}» nach {ziel.name} verschoben.")
 
 
 @router.post("/eintrag/{eintrag_id}/loeschen")

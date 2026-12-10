@@ -344,7 +344,8 @@ def plan_duplizieren(db: Session, plan: TrainingPlan) -> TrainingPlan:
         for e in tag.eintraege:
             db.add(TrainingPlanUebung(tag_id=t.id, uebung_id=e.uebung_id, position=e.position, saetze=e.saetze,
                                       wiederholungen=e.wiederholungen, gewicht_kg=e.gewicht_kg,
-                                      pause_s=e.pause_s, notiz=e.notiz))
+                                      pause_s=e.pause_s, notiz=e.notiz,
+                                      **{f: getattr(e, f) for f in TrainingPlanUebung.GERAETE_FELDER}))
     db.flush()
     return kopie
 
@@ -421,18 +422,76 @@ def eintrag_hinzufuegen(db: Session, tag: TrainingTag, uebung: TrainingUebung) -
     else:
         e = TrainingPlanUebung(tag_id=tag.id, uebung_id=uebung.id, position=pos, saetze=3,
                                wiederholungen="8–12", pause_s=90)
+    # Gerät, Einstellungen und Gewicht vom letzten Plan übernehmen, in dem die Übung vorkam
+    frueher = db.query(TrainingPlanUebung).join(TrainingTag).join(TrainingPlan).filter(
+        TrainingPlan.member_id == tag.plan.member_id, TrainingPlanUebung.uebung_id == uebung.id).order_by(
+        TrainingPlanUebung.id.desc()).first()
+    if frueher:
+        for f in TrainingPlanUebung.GERAETE_FELDER:
+            setattr(e, f, getattr(frueher, f))
+        e.gewicht_kg = frueher.gewicht_kg
     db.add(e)
     db.flush()
     db.refresh(tag)
     return e
 
 
-def eintrag_aktualisieren(e: TrainingPlanUebung, saetze, wiederholungen, gewicht, pause, notiz) -> None:
+STUFE_MIN, STUFE_MAX = 1, 10
+
+
+def stufe(wert) -> int | None:
+    """Einstellung A–D: «4» → 4, leer → None. Ausserhalb 1–10 → Fehler."""
+    s = str(wert or "").strip()
+    if not s or s in ("–", "-"):
+        return None
+    if not s.isdigit() or not STUFE_MIN <= int(s) <= STUFE_MAX:
+        raise TrainingFehler(f"Einstellungen A–D gehen von Stufe {STUFE_MIN} bis {STUFE_MAX}.")
+    return int(s)
+
+
+def eintrag_aktualisieren(e: TrainingPlanUebung, saetze, wiederholungen, gewicht, pause, notiz,
+                          geraet_name=None, geraet_nr=None, einstellungen: dict | None = None) -> None:
+    werte = {k: stufe((einstellungen or {}).get(k)) for k in TrainingPlanUebung.EINSTELLUNGEN}  # zuerst prüfen
     e.saetze = ganzzahl(saetze, 1, MAX_SAETZE) or 1
     e.wiederholungen = _text(wiederholungen, 20) or None
     e.gewicht_kg = zahl(gewicht)
     e.pause_s = ganzzahl(pause, 0, 900)
     e.notiz = _text(notiz, 300) or None
+    e.geraet_name = _text(geraet_name, 60) or None
+    e.geraet_nr = _text(geraet_nr, 20) or None
+    for k, v in werte.items():
+        setattr(e, f"einst_{k}", v)
+
+
+def reihenfolge_setzen(db: Session, tag: TrainingTag, ids: list[int]) -> None:
+    """Neue Reihenfolge eines Tages. ids muss genau die Übungen dieses Tages enthalten."""
+    eintraege = {e.id: e for e in tag.eintraege}
+    if len(ids) != len(eintraege) or set(ids) != set(eintraege):
+        raise TrainingFehler("Die Reihenfolge passt nicht mehr zum Plan. Bitte laden Sie die Seite neu.")
+    for pos, i in enumerate(ids):
+        eintraege[i].position = pos
+    db.flush()
+    db.expire(tag, ["eintraege"])
+
+
+def eintrag_zu_tag(db: Session, e: TrainingPlanUebung, ziel: TrainingTag) -> None:
+    """Übung an das Ende eines anderen Trainingstags desselben Plans verschieben."""
+    alt = e.tag
+    if ziel.id == alt.id:
+        return
+    if ziel.plan_id != alt.plan_id:
+        raise TrainingFehler("Übungen lassen sich nur innerhalb desselben Plans verschieben.")
+    if len(ziel.eintraege) >= MAX_UEBUNGEN_PRO_TAG:
+        raise TrainingFehler(f"«{ziel.name}» hat schon {MAX_UEBUNGEN_PRO_TAG} Übungen.")
+    e.position = max([x.position for x in ziel.eintraege] + [-1]) + 1
+    e.tag_id = ziel.id
+    db.flush()
+    db.expire(alt, ["eintraege"])
+    db.expire(ziel, ["eintraege"])
+    db.expire(e, ["tag"])
+    for pos, x in enumerate(alt.eintraege):
+        x.position = pos
+    db.flush()
 
 
 def eintrag_verschieben(db: Session, e: TrainingPlanUebung, richtung: int) -> bool:

@@ -42,7 +42,9 @@
           {% for e in t.eintraege %}
           <li>
             <span class="flex-grow-1 min-w-0">{{ e.uebung.name }}
-              <span class="text-muted small d-block">{{ e.uebung.muskelgruppe }} · {{ meta(e) }}{% if e.notiz %} · {{ e.notiz }}{% endif %}</span></span>
+              <span class="text-muted small d-block">{{ e.uebung.muskelgruppe }} · {{ meta(e) }}
+                {%- if e.geraet_nr or e.geraet_name %} · Gerät {% if e.geraet_nr %}Nr. {{ e.geraet_nr }} {% endif %}{{ e.geraet_name or '' }}{% endif %}
+                {%- for k, v in e.einstellungen %}{{ ' · ' if loop.first }}{{ k }}{{ v }}{{ ' ' if not loop.last }}{% endfor %}{% if e.notiz %} · {{ e.notiz }}{% endif %}</span></span>
           </li>
           {% endfor %}
         </ol>

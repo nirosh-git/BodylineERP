@@ -83,9 +83,29 @@ class TrainingPlanUebung(Base):
     gewicht_kg = Column(Float, nullable=True)
     pause_s = Column(Integer, default=90)
     notiz = Column(String(300), nullable=True)
+    # Gerät im Studio und persönliche Einstellungen (A–D, je Stufe 1–10)
+    geraet_name = Column(String(60), nullable=True)
+    geraet_nr = Column(String(20), nullable=True)
+    einst_a = Column(Integer, nullable=True)
+    einst_b = Column(Integer, nullable=True)
+    einst_c = Column(Integer, nullable=True)
+    einst_d = Column(Integer, nullable=True)
 
     tag = relationship("TrainingTag", back_populates="eintraege")
     uebung = relationship("TrainingUebung", lazy="joined")
+
+    EINSTELLUNGEN = ("a", "b", "c", "d")
+    GERAETE_FELDER = ("geraet_name", "geraet_nr", "einst_a", "einst_b", "einst_c", "einst_d")
+
+    @property
+    def einstellungen(self) -> list[tuple[str, int]]:
+        """[("A", 1), ("B", 4)] – nur gesetzte Einstellungen."""
+        return [(k.upper(), getattr(self, f"einst_{k}")) for k in self.EINSTELLUNGEN
+                if getattr(self, f"einst_{k}") is not None]
+
+    @property
+    def hat_geraet(self) -> bool:
+        return bool(self.geraet_name or self.geraet_nr or self.einstellungen)
 
 
 class TrainingEinheit(Base):
