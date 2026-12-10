@@ -28,3 +28,7 @@ error.txt
 # Konfiguration / Geheimnisse
 .env
 data/.secret_key
+
+# EBICS-Sidecar: Schlüssel (Keyrings) und PHP-Abhängigkeiten nie ins Repo
+ebics-sidecar/keyrings/
+ebics-sidecar/vendor/

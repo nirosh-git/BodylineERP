@@ -1,0 +1,13 @@
+{
+    "name": "bodyline/ebics-sidecar",
+    "description": "Dünner OSS-REST-Wrapper um ebics-api/ebics-client-php (EBICS 3.0, Schweiz) für Bodyline ERP.",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "ebics-api/ebics-client-php": "3.0.3",
+        "setasign/fpdf": "1.8.2"
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}

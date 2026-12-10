@@ -107,7 +107,7 @@
     {{ dock_item('/contracts/', 'contract', 'Abos', path.startswith('/contracts')) }}
     {{ dock_item('/invoices/', 'receipt', 'Rechnungen', path.startswith('/invoices'), 'optional') }}
     <span class="bl-dock-sep" aria-hidden="true"></span>
-    <button type="button" class="bl-dock-item {{ 'active' if path.startswith('/reports') or path.startswith('/system') or path.startswith('/finanzen') or path.startswith('/tarif595') or path.startswith('/buchhaltung') }}"
+    <button type="button" class="bl-dock-item {{ 'active' if path.startswith('/reports') or path.startswith('/system') or path.startswith('/finanzen') or path.startswith('/tarif595') or path.startswith('/buchhaltung') or path.startswith('/bank') }}"
             data-bs-toggle="modal" data-bs-target="#launcher">
         {{ ui.icon('grid') }}<span>Alle</span>
     </button>
@@ -146,6 +146,8 @@
                     {% if is_buero %}
                     {{ app_tile('/finanzen/tagesabschluss', 'vault', 'Tagesabschluss', 'Kasse abschliessen', 'warning') }}
                     {{ app_tile('/finanzen/', 'calculator', 'MwSt & Finanzen', 'Umsatz & Steuern', 'warning') }}
+                    {{ app_tile('/bank/', 'bank', 'Bankabgleich', 'EBICS & camt-Abgleich', 'info') }}
+                    {{ app_tile('/bank/ebics', 'key', 'EBICS einrichten', 'Bankanbindung', 'info') }}
                     {{ app_tile('/buchhaltung/', 'layers', 'Buchhaltung', 'Journal, Bilanz, MWST', 'warning') }}
                     {{ app_tile('/buchhaltung/abos', 'contract', 'Abo-Verbindlichkeiten', 'Vorauszahlungen 2030', 'warning') }}
                     {{ app_tile('/buchhaltung/treuhand', 'download', 'Treuhand-Export', 'Paket für den Treuhänder', 'warning') }}
@@ -204,6 +206,9 @@
 ] + ([
   {"g": "Seiten", "t": "Tagesabschluss", "i": "vault", "u": "/finanzen/tagesabschluss", "k": "kasse abschluss tag bar karte twint"},
   {"g": "Seiten", "t": "MwSt & Finanzen", "i": "calculator", "u": "/finanzen/", "k": "mwst steuer finanzen umsatz"},
+  {"g": "Aktionen", "t": "Kontoauszug abrufen", "s": "EBICS / camt abgleichen", "i": "download", "u": "/bank/", "k": "bank ebics camt abruf abgleich zahlung"},
+  {"g": "Seiten", "t": "Bankabgleich", "i": "bank", "u": "/bank/", "k": "bank abgleich camt zahlungseingang qr"},
+  {"g": "Seiten", "t": "EBICS einrichten", "i": "key", "u": "/bank/ebics", "k": "ebics bank ini hia hpb schluessel"},
   {"g": "Seiten", "t": "Buchhaltung", "i": "layers", "u": "/buchhaltung/", "k": "buchhaltung journal bilanz konten saldenliste fibu"},
   {"g": "Seiten", "t": "Abo-Verbindlichkeiten", "i": "contract", "u": "/buchhaltung/abos", "k": "abo abgrenzung vorauszahlung 2030 rueckerstattung"},
   {"g": "Seiten", "t": "MWST-Abrechnung", "i": "calculator", "u": "/buchhaltung/mwst", "k": "mwst estv ziffer vorsteuer abrechnung"},

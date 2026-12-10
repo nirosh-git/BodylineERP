@@ -1,0 +1,11 @@
+# EBICS-Sidecar für Bodyline ERP – nur lokal erreichbar (127.0.0.1). Niemals öffentlich binden.
+# Start:  docker compose up -d --build     Test:  curl http://127.0.0.1:8077/health
+services:
+  ebics:
+    build: .
+    container_name: bodyline-ebics-sidecar
+    ports:
+      - "127.0.0.1:8077:8077"
+    volumes:
+      - ./keyrings:/app/keyrings      # EBICS-Schlüssel (verschlüsselt), nie ins Git, im Backup sichern
+    restart: unless-stopped

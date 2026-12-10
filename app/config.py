@@ -146,3 +146,20 @@ FIRMA_KANTON = _env("FIRMA_KANTON", "BE")
 # "1" = nach einem erfolgreichen Abo-Verkauf den Beleg automatisch erstellen,
 # sofern alle Daten vollständig sind. Fehler brechen den Verkauf nie ab.
 TARIF595_AUTO = _env_bool("TARIF595_AUTO", False)
+
+
+# ─── Bankanbindung (EBICS) ──────────────────────────────────────────────
+# Kontoauszüge (camt.053) per EBICS über den lokalen Sidecar (ebics-sidecar/,
+# Docker, nur 127.0.0.1). Doku: docs/EBICS.md
+EBICS_SIDECAR_URL = _env("EBICS_SIDECAR_URL", "http://127.0.0.1:8077").rstrip("/")
+EBICS_SIDECAR_TIMEOUT = _env_int("EBICS_SIDECAR_TIMEOUT", 90)
+# Passwort, mit dem der Sidecar die EBICS-Schlüssel (Keyring) verschlüsselt.
+# Nur hier (Umgebung/.env), nie in der Datenbank. Mindestens 8 Zeichen.
+# Nach dem Einrichten nicht mehr ändern, sonst lassen sich die Schlüssel
+# nicht mehr öffnen.
+EBICS_KEYRING_PASSWORD = os.environ.get("EBICS_KEYRING_PASSWORD", "")
+# "1" = Kontoauszüge automatisch abrufen (alle EBICS_AUTO_STUNDEN Stunden)
+EBICS_AUTO = _env_bool("EBICS_AUTO", False)
+EBICS_AUTO_STUNDEN = _env_int("EBICS_AUTO_STUNDEN", 6)
+# Zeitraum eines Abrufs in Tagen (Doppelte werden erkannt)
+EBICS_ABRUF_TAGE = _env_int("EBICS_ABRUF_TAGE", 30)

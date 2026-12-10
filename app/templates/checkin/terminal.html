@@ -173,6 +173,7 @@
         <div class="kiosk-verdict">${icon(out ? 'door' : 'check-circle')} ${out ? 'Bis bald' : 'Willkommen'}</div>
         <div class="kiosk-name">${esc(data.member_name)}</div>
         <div class="kiosk-msgs">
+          ${!out && data.contract_name ? `<span class="kiosk-msg">${icon('contract')} ${esc(data.contract_name)}</span>` : ''}
           ${msgs.map((m) => `<span class="kiosk-msg">${esc(m)}</span>`).join('')}
           ${(data.warnings || []).map((w) => `<span class="kiosk-msg is-party">${icon('cake')} ${esc(w)}</span>`).join('')}
         </div>`;

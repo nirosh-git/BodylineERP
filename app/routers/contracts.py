@@ -569,12 +569,17 @@ def contract_detail_response(request, db: Session, contract: MemberContract, cur
                              t595_result: Optional[dict] = None):
     """Vertragsdetail inkl. Kachel "Krankenkasse · Tarif 595" (auch von /tarif595 genutzt)."""
     from app.services.tarif595 import tile_context
+    from app.models.checkin import CheckIn
+    besuche_q = db.query(CheckIn).filter(CheckIn.contract_id == contract.id)
     return templates.TemplateResponse("contracts/detail.html", {
         "request": request,
         "contract": contract,
         "current_user": current_user,
         "today": date.today(),
         "t595": tile_context(db, contract, t595_result),
+        # Check-ins, bei denen dieser Vertrag den Zutritt gewährt hat
+        "besuche_anzahl": besuche_q.count(),
+        "besuche": besuche_q.order_by(CheckIn.checkin_time.desc()).limit(10).all(),
     })
 
 

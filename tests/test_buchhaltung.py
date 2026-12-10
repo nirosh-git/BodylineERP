@@ -237,6 +237,87 @@ def test_zehnerkarte_eintritte():
     assert _offen(c.id, date(Y + 1, 3, 26))[0] == 0.0            # Rest bei Ablauf
 
 
+def _ci(member_id, d, contract_id=None):
+    db().add(CheckIn(member_id=member_id, contract_id=contract_id,
+                     checkin_time=datetime.combine(d, datetime.min.time()).replace(hour=10)))
+
+
+def test_zehnerkarte_verknuepfte_checkins():
+    """Verknuepfte Check-ins zaehlen auch bei ueberlappendem zweitem Vertrag
+    als Eintritte – kein Tage-Fallback mehr."""
+    t = _typ("10er Karte", 120.0, 12, punkte=10)
+    abo = _typ("Jahresabo")
+    c = _vertrag(t, date(Y, 3, 27), date(Y + 1, 3, 27))
+    a = _vertrag(abo, date(Y, 1, 1), date(Y + 1, 1, 1), member=c.member)    # ueberlappt
+    _abo_rechnung(c, date(Y, 3, 27), 120.0, zahlart="karte")
+    for d in (date(Y, 4, 3), date(Y, 4, 10), date(Y, 4, 17), date(Y, 5, 5)):
+        _ci(c.member_id, d, c.id)
+    for d in (date(Y, 4, 4), date(Y, 4, 11)):                                 # Besuche mit dem Abo
+        _ci(c.member_id, d, a.id)
+    db().commit()
+    bh.sync(db())
+    v = ba.vertraege(db(), bh.kontoset(db()), True, "ausgenommen")[c.id]
+    assert v.methode == "eintritte" and len(v.checkins) == 4
+    assert _offen(c.id, date(Y, 5, 31)) == (66.61, 66.61)                   # 111.01 × 6/10 offen
+    # Ein Check-in ohne Vertragsbezug im Zeitraum → nicht zuordenbar → Fallback (markiert)
+    _ci(c.member_id, date(Y, 6, 1))
+    db().commit()
+    v = ba.vertraege(db(), bh.kontoset(db()), True, "ausgenommen")[c.id]
+    assert v.methode == "zeit_fallback"
+
+
+def test_checkin_vertragswahl_und_backfill():
+    """Kiosk-Regel (Zeit-Abo vor Punktekarte) und Start-Migration."""
+    from app.migrations import backfill_checkin_contract
+    from app.models.buchhaltung import FibuEinstellung
+    from app.routers.checkin import _record_checkin, check_member_access
+    from app.services import checkin_vertrag as cv
+    heute = date.today()
+    karte_t = _typ("10er Karte B", 150.0, 12, punkte=10)
+    abo_t = _typ("Jahresabo B")
+    karte = _vertrag(karte_t, heute - timedelta(days=30), heute + timedelta(days=300))
+    m = karte.member
+    abo = _vertrag(abo_t, heute - timedelta(days=10), heute + timedelta(days=355), member=m)
+    db().commit()
+    # Kiosk: Abo gewinnt, Karte behaelt ihre Punkte
+    acc = check_member_access(m, db())
+    assert acc["contract"].id == abo.id
+    ci = _record_checkin(db(), m, acc, "barcode")
+    assert ci.contract_id == abo.id and karte.punkte_verbleibend is None
+    # Abo pausiert → Karte gewaehrt Zutritt, Abzug und Verknuepfung auf der Karte
+    abo.paused_from, abo.paused_to = heute - timedelta(days=1), heute + timedelta(days=5)
+    db().commit()
+    acc = check_member_access(m, db())
+    assert acc["contract"].id == karte.id
+    ci = _record_checkin(db(), m, acc, "name_search")
+    assert ci.contract_id == karte.id and karte.punkte_verbleibend == 9
+    abo.paused_from = abo.paused_to = None
+    db().commit()
+    # Reihenfolge-Regel
+    assert cv.waehle([karte, abo]).id == abo.id
+    # Backfill: alte Check-ins (vor der Marke) ohne Vertrag
+    db().query(FibuEinstellung).filter(FibuEinstellung.schluessel == "checkin_vertrag_bis_id").delete()
+    db().commit()
+    t_alt = heute - timedelta(days=20)        # nur die Karte gueltig
+    t_beide = heute - timedelta(days=5)       # Abo + Karte → Abo
+    t_keiner = heute - timedelta(days=60)     # kein Vertrag
+    for d in (t_alt, t_beide, t_keiner):
+        _ci(m.id, d)
+    db().commit()
+    st = backfill_checkin_contract(db())
+    assert st["offen"] >= 3 and st["eindeutig"] >= 1 and st["mehrdeutig"] >= 1 and st["ohne"] >= 1
+    got = {r.checkin_time.date(): r.contract_id for r in db().query(CheckIn).filter(CheckIn.member_id == m.id)
+           if r.checkin_time.hour == 10}
+    assert got[t_alt] == karte.id and got[t_beide] == abo.id and got[t_keiner] is None
+    # Idempotent; neue Check-ins nach der Marke (Zutritt verweigert) bleiben NULL
+    _ci(m.id, t_alt)
+    db().commit()
+    st2 = backfill_checkin_contract(db())
+    assert st2["eindeutig"] + st2["mehrdeutig"] == 0
+    backups = os.listdir(os.environ["BODYLINE_BACKUPS_DIR"])
+    assert any(n.startswith("vor_checkin_vertrag_") for n in backups)
+
+
 def test_periodensperre_gegenbuchung():
     t = _typ()
     c = _vertrag(t, date(Y, 1, 1), date(Y + 1, 1, 1))

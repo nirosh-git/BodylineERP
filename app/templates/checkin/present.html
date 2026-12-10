@@ -70,6 +70,9 @@
         <span class="bl-person-name d-block text-muted">Unbekannt</span>
         {% endif %}
         <span class="bl-person-meta">EDV {{ ci.member_id }} · seit {{ ci.checkin_time.strftime('%H:%M') }} Uhr</span>
+        {% if ci.contract %}
+        <a href="/contracts/{{ ci.contract_id }}" class="bl-person-meta">{{ ci.contract.contract_type.name if ci.contract.contract_type else 'Vertrag #' ~ ci.contract_id }}</a>
+        {% endif %}
         <div class="bl-live-dur mt-1">{{ dauer(duration) }}</div>
         <span class="bl-status {{ tone }}">
             {%- if duration > 55 %}lange im Studio{% elif duration > 45 %}bald eine Stunde{% else %}im Studio{% endif -%}

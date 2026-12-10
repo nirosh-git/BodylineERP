@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}EBICS einrichten – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item"><a href="/bank/">Bankabgleich</a></li><li class="breadcrumb-item active">EBICS einrichten</li>{% endblock %}
+{% block content %}
+{% set stufe = v.stufe if v else 'neu' %}
+{% set reihenfolge = ['neu', 'ini_gesendet', 'hia_gesendet', 'aktiv'] %}
+{% set idx = reihenfolge.index(stufe) if stufe in reihenfolge else 0 %}
+{% set bereit = sidecar.ok and passwort_ok %}
+{% call ui.page_head('EBICS einrichten', eyebrow='Bank', subtitle='Kontoauszüge automatisch von der Bank holen', eyebrow_icon='key') %}
+  {% if v %}<span class="bl-status {{ v.status_label[1] }}">{{ v.status_label[0] }}</span>{% endif %}
+{% endcall %}
+{% set aktiv = 'ebics' %}{% include "bank/_nav.html" %}
+
+<div class="bl-bento bl-stagger mb-3">
+  <section class="bl-tile span-6" aria-labelledby="sc-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="sc-title">EBICS-Dienst (Sidecar)</h2>
+      <span class="bl-tile-icon {{ 'is-success' if sidecar.ok else 'is-danger' }}">{{ ui.icon('check-circle' if sidecar.ok else 'alert') }}</span></div>
+    {% if sidecar.ok %}
+      <p class="mb-1"><span class="bl-status is-success">Erreichbar</span> <span class="small text-muted">{{ sidecar_url }}</span></p>
+      {% set ext = (sidecar.info or {}).get('ext', {}) %}
+      <p class="small text-muted mb-0">PHP {{ (sidecar.info or {}).get('php', '?') }} · {{ (sidecar.info or {}).get('engine', '') }}{% if ext %} · Erweiterungen: {% for k, val in ext.items() %}{{ k }} {{ 'ok' if val else 'fehlt' }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</p>
+    {% else %}
+      <p class="mb-2"><span class="bl-status is-danger">Nicht erreichbar</span> <span class="small text-muted">{{ sidecar_url }}</span></p>
+      <div class="bl-note small">
+        <p class="mb-1">{{ starthinweis }}</p>
+        <pre class="mb-0 small"><code>cd ebics-sidecar
+docker compose up -d --build
+curl http://127.0.0.1:8077/health</code></pre>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="bl-tile span-6" aria-labelledby="pw-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="pw-title">Schlüssel-Passwort</h2>
+      <span class="bl-tile-icon {{ 'is-success' if passwort_ok else 'is-warning' }}">{{ ui.icon('key') }}</span></div>
+    {% if passwort_ok %}
+      <p class="mb-1"><span class="bl-status is-success">Gesetzt</span></p>
+      <p class="small text-muted mb-0">EBICS_KEYRING_PASSWORD ist in der Umgebung gesetzt. Nicht mehr ändern, sonst lassen sich die Schlüssel nicht mehr öffnen.</p>
+    {% else %}
+      <p class="mb-1"><span class="bl-status is-warning">Fehlt</span></p>
+      <p class="small text-muted mb-0">In der Datei <code>.env</code> <code>EBICS_KEYRING_PASSWORD=…</code> setzen (mindestens 8 Zeichen, sicher aufbewahren) und Bodyline neu starten. Das Passwort wird nie in der Datenbank gespeichert.</p>
+    {% endif %}
+    <p class="small text-muted mt-2 mb-0">Automatischer Abruf: {% if ebics_auto %}ein, alle {{ auto_stunden }} Stunden{% else %}aus (EBICS_AUTO=1 in .env){% endif %}.</p>
+  </section>
+</div>
+
+{# ── Schritt 1: Bankparameter ── #}
+<section class="bl-tile mb-3" aria-labelledby="s1-title">
+  <div class="bl-tile-head"><h2 class="bl-tile-title" id="s1-title">1. Bankdaten erfassen</h2>
+    <span class="bl-status {{ 'is-success' if v and v.parameter_vollstaendig else 'is-muted' }}">{{ 'Erledigt' if v and v.parameter_vollstaendig else 'Offen' }}</span></div>
+  <p class="small text-muted">Die Angaben stehen im EBICS-Vertrag bzw. im Begleitschreiben der Bank (Host-ID, URL, Partner-ID/Kunden-ID, User-ID/Teilnehmer-ID).</p>
+  {% set gesperrt = stufe != 'neu' %}
+  <form method="post" action="/bank/ebics/verbindung" class="row g-3">
+    <div class="col-md-4"><label class="form-label" for="e-bez">Bezeichnung</label>
+      <input type="text" class="form-control" id="e-bez" name="bezeichnung" maxlength="120" value="{{ v.bezeichnung if v and v.bezeichnung else 'Geschäftskonto' }}"></div>
+    <div class="col-md-4"><label class="form-label" for="e-bank">Bank</label>
+      <input type="text" class="form-control" id="e-bank" name="bank_name" maxlength="120" placeholder="z.B. Raiffeisen, BEKB, PostFinance" value="{{ v.bank_name or '' if v }}"></div>
+    <div class="col-md-4"><label class="form-label" for="e-iban">IBAN des Kontos</label>
+      <input type="text" class="form-control" id="e-iban" name="iban" maxlength="40" value="{{ (v.iban or '') if v else firma_iban }}"></div>
+    <div class="col-md-4"><label class="form-label" for="e-host">Host-ID</label>
+      <input type="text" class="form-control" id="e-host" name="host_id" maxlength="60" value="{{ v.host_id or '' if v }}" {{ 'readonly' if gesperrt }} required></div>
+    <div class="col-md-8"><label class="form-label" for="e-url">EBICS-URL der Bank</label>
+      <input type="url" class="form-control" id="e-url" name="host_url" maxlength="300" placeholder="https://…" value="{{ v.host_url or '' if v }}" {{ 'readonly' if gesperrt }} required></div>
+    <div class="col-md-4"><label class="form-label" for="e-partner">Partner-ID (Kunden-ID)</label>
+      <input type="text" class="form-control" id="e-partner" name="partner_id" maxlength="60" value="{{ v.partner_id or '' if v }}" {{ 'readonly' if gesperrt }} required></div>
+    <div class="col-md-4"><label class="form-label" for="e-user">User-ID (Teilnehmer-ID)</label>
+      <input type="text" class="form-control" id="e-user" name="user_id" maxlength="60" value="{{ v.user_id or '' if v }}" {{ 'readonly' if gesperrt }} required></div>
+    <div class="col-md-2"><label class="form-label" for="e-ver">EBICS-Version</label>
+      <select class="form-select" id="e-ver" name="version" {{ 'disabled' if gesperrt }}>
+        {% for val, label in [('VERSION_30', '3.0 (H005)'), ('VERSION_25', '2.5 (H004)')] %}
+        <option value="{{ val }}" {{ 'selected' if v and v.version == val }}>{{ label }}</option>{% endfor %}</select></div>
+    <div class="col-md-2 d-flex align-items-end"><div class="form-check">
+      <input class="form-check-input" type="checkbox" id="e-cert" name="is_certified" value="1" {{ 'checked' if not v or v.is_certified }} {{ 'disabled' if gesperrt }}>
+      <label class="form-check-label" for="e-cert">Zertifikate (CH)</label></div></div>
+    <div class="col-12 d-flex gap-2 justify-content-end align-items-center">
+      {% if gesperrt %}<span class="small text-muted me-auto">Die EBICS-Kennungen sind nach dem Senden gesperrt. Zum Ändern unten «Zurücksetzen».</span>{% endif %}
+      <button type="submit" class="btn {{ 'btn-primary' if idx == 0 else 'btn-outline-secondary' }}">{{ ui.icon('check') }} Speichern</button></div>
+  </form>
+</section>
+
+{# ── Schritt 2–5 ── #}
+<div class="bl-bento bl-stagger mb-3">
+  <section class="bl-tile span-6" aria-labelledby="s2-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="s2-title">2. Schlüssel erzeugen, INI/HIA senden</h2>
+      <span class="bl-status {{ 'is-success' if idx >= 2 else ('is-info' if idx == 1 else 'is-muted') }}">{{ 'Erledigt' if idx >= 2 else ('INI gesendet' if idx == 1 else 'Offen') }}</span></div>
+    <p class="small text-muted">Der Sidecar erzeugt drei Schlüssel (Signatur, Authentifikation, Verschlüsselung), speichert sie verschlüsselt in seinem Ordner <code>keyrings/</code> und sendet die öffentlichen Teile an die Bank.</p>
+    <form method="post" action="/bank/ebics/ini-hia">
+      <button type="submit" class="btn {{ 'btn-primary' if idx in (0, 1) and v and v.parameter_vollstaendig else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and v and v.parameter_vollstaendig and idx < 2) }}>{{ ui.icon('send') }} INI und HIA senden</button>
+    </form>
+  </section>
+
+  <section class="bl-tile span-6" aria-labelledby="s3-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="s3-title">3. Briefe drucken und der Bank senden</h2>
+      <span class="bl-status {{ 'is-success' if idx >= 3 else 'is-muted' }}">{{ 'Erledigt' if idx >= 3 else 'Offen' }}</span></div>
+    <p class="small text-muted">INI- und HIA-Brief mit den Fingerabdrücken der Schlüssel ausdrucken, unterschreiben (zeichnungsberechtigte Person) und per Post oder wie von der Bank verlangt einreichen. Die Bank schaltet danach frei (Tage bis Wochen).</p>
+    {% if idx >= 1 and bereit %}<a href="/bank/ebics/briefe.pdf" class="btn {{ 'btn-primary' if idx == 2 else 'btn-outline-secondary' }}">{{ ui.icon('printer') }} Briefe als PDF</a>
+    {% else %}<button type="button" class="btn btn-outline-secondary" disabled>{{ ui.icon('printer') }} Briefe als PDF</button>{% endif %}
+  </section>
+
+  <section class="bl-tile span-6" aria-labelledby="s4-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="s4-title">4. Nach der Freischaltung: Bankschlüssel holen</h2>
+      <span class="bl-status {{ 'is-success' if idx >= 3 else 'is-muted' }}">{{ 'Aktiv' if idx >= 3 else 'Offen' }}</span></div>
+    <p class="small text-muted">Sobald die Bank die Freischaltung bestätigt hat, die öffentlichen Bankschlüssel (HPB) abholen. Danach ist die Verbindung aktiv.</p>
+    <form method="post" action="/bank/ebics/hpb">
+      <button type="submit" class="btn {{ 'btn-primary' if idx == 2 else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and idx >= 2) }}>{{ ui.icon('download') }} Bankschlüssel abholen (HPB)</button>
+    </form>
+  </section>
+
+  <section class="bl-tile span-6" aria-labelledby="s5-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="s5-title">5. Testabruf</h2>
+      <span class="bl-status {{ 'is-success' if v and v.letzter_abruf else 'is-muted' }}">{{ 'Erledigt' if v and v.letzter_abruf else 'Offen' }}</span></div>
+    <p class="small text-muted">Holt den Kontoauszug der letzten 7 Tage (nur lesen, keine Zahlungen). Die Auftragsarten zeigen, ob die Bank camt.053 Version 08 freigeschaltet hat.
+      {% if v and v.letzter_abruf %}Letzter Abruf {{ v.letzter_abruf.strftime('%d.%m.%Y %H:%M') }}{% if v.letzte_version %}, camt.053 Version {{ v.letzte_version }}{% endif %}.{% endif %}</p>
+    <div class="d-flex gap-2 flex-wrap">
+      <form method="post" action="/bank/ebics/test"><button type="submit" class="btn {{ 'btn-primary' if idx == 3 else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('refresh') }} Testabruf</button></form>
+      <form method="post" action="/bank/ebics/auftragsarten"><button type="submit" class="btn btn-outline-secondary" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('list') }} Auftragsarten prüfen</button></form>
+    </div>
+  </section>
+</div>
+
+{% if v and v.status == 'fehler' and v.fehler_text %}
+<div class="alert alert-danger d-flex gap-2 align-items-start" role="alert">{{ ui.icon('alert') }}<div><strong>Letzter Fehler:</strong> {{ v.fehler_text }}</div></div>
+{% endif %}
+
+<section class="bl-tile is-flush mb-3" aria-labelledby="pr-title">
+  <div class="bl-tile-head"><h2 class="bl-tile-title" id="pr-title">Protokoll</h2><span class="bl-tile-icon">{{ ui.icon('list') }}</span></div>
+  {% if protokolle %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Zeit</th><th>Aktion</th><th>Ergebnis</th><th>Meldung</th><th>Benutzer</th></tr></thead>
+    <tbody>
+    {% for p in protokolle %}
+    <tr>
+      <td class="tabular text-nowrap small">{{ p.zeit.strftime('%d.%m.%Y %H:%M') }}</td>
+      <td class="small">{{ p.aktion }}</td>
+      <td><span class="bl-status {{ 'is-success' if p.ok else 'is-danger' }}">{{ 'OK' if p.ok else 'Fehler' }}</span></td>
+      <td class="small">{{ p.meldung or '' }}</td>
+      <td class="small text-muted">{{ p.benutzer or '' }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}{{ ui.empty('Noch keine Einträge', 'Hier erscheint jeder Schritt mit der Bank.', 'list') }}{% endif %}
+</section>
+
+{% if v %}
+<section class="bl-tile" aria-labelledby="rs-title">
+  <div class="bl-tile-head"><h2 class="bl-tile-title" id="rs-title">Verbindung zurücksetzen</h2><span class="bl-tile-icon is-danger">{{ ui.icon('refresh') }}</span></div>
+  <p class="small text-muted">Nur nötig, wenn sich die Zugangsdaten ändern oder die Bank neue Schlüssel verlangt. Danach beginnt die Einrichtung mit neuen Schlüsseln von vorn (neue Briefe an die Bank). Bankbewegungen bleiben erhalten.</p>
+  <form method="post" action="/bank/ebics/zuruecksetzen" class="d-flex gap-3 align-items-center flex-wrap" onsubmit="return confirm('Verbindung wirklich zurücksetzen? Die Bank muss danach neu freischalten.');">
+    <div class="form-check"><input class="form-check-input" type="checkbox" id="rs-ok" name="bestaetigt" value="1" required>
+      <label class="form-check-label" for="rs-ok">Ich will neue Schlüssel erzeugen</label></div>
+    <button type="submit" class="btn btn-outline-danger">{{ ui.icon('refresh') }} Zurücksetzen</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

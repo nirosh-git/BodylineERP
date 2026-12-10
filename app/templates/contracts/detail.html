@@ -175,6 +175,30 @@
     {% endif %}
   </section>
 
+  {# ── Besuche mit diesem Abo (Check-ins mit contract_id = dieser Vertrag) ── #}
+  <section class="bl-tile span-12" aria-labelledby="visits-title">
+    <div class="bl-tile-head">
+      <h2 class="bl-tile-title" id="visits-title">Besuche mit diesem Abo</h2>
+      <span class="badge bg-secondary">{{ besuche_anzahl }}</span>
+    </div>
+    {% if besuche %}
+    <ul class="bl-feed">
+      {% for ci in besuche %}
+      <li>
+        <span class="bl-tile-icon is-success">{{ ui.icon('scan', 'bl-icon-sm') }}</span>
+        <span class="flex-grow-1">{{ ci.checkin_time | datum_lang }}</span>
+        <time class="tabular text-muted small" datetime="{{ ci.checkin_time.isoformat() }}">{{ ci.checkin_time.strftime('%H:%M') }}{% if ci.checkout_time %} – {{ ci.checkout_time.strftime('%H:%M') }}{% endif %}</time>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if besuche_anzahl > besuche | length %}
+    <a href="/checkin/history?contract_id={{ contract.id }}" class="btn btn-sm btn-outline-secondary mt-3">{{ ui.icon('clock') }} Alle {{ besuche_anzahl }} Besuche</a>
+    {% endif %}
+    {% else %}
+    <p class="text-muted mb-0">Noch keine Besuche mit diesem Vertrag.</p>
+    {% endif %}
+  </section>
+
   {# ── Rechnungen zum Vertrag ── #}
   {% if related %}
   <section class="bl-tile span-12 p-0" aria-labelledby="inv-title">

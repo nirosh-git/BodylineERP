@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Bankabgleich – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Bankabgleich</li>{% endblock %}
+{% block content %}
+{% set zurueck = '/bank/?status=' ~ status ~ '&richtung=' ~ richtung ~ '&q=' ~ (q | urlencode) ~ '&von=' ~ von ~ '&bis=' ~ bis %}
+{% call ui.page_head('Bankabgleich', eyebrow='Finanzen', subtitle='Kontoauszüge (camt) mit offenen Rechnungen abgleichen', eyebrow_icon='bank') %}
+  <form method="post" action="/bank/auto" class="d-inline">
+    <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Automatisch zuordnen</button>
+  </form>
+  {% if ebics_aktiv %}
+  <button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#abruf" aria-expanded="false" aria-controls="abruf">{{ ui.icon('download') }} Abrufen</button>
+  {% else %}
+  <a href="/bank/ebics" class="btn btn-primary">{{ ui.icon('key') }} EBICS einrichten</a>
+  {% endif %}
+{% endcall %}
+{% set aktiv = 'abgleich' %}{% include "bank/_nav.html" %}
+
+{% if ebics_aktiv %}
+<section class="bl-tile mb-3 collapse" id="abruf" aria-labelledby="abruf-title">
+  <div class="bl-tile-head"><h2 class="bl-tile-title" id="abruf-title">Kontoauszüge per EBICS abrufen</h2><span class="bl-tile-icon is-info">{{ ui.icon('bank') }}</span></div>
+  <form method="post" action="/bank/abrufen" class="row g-3 align-items-end">
+    <div class="col-sm-4 col-md-3"><label class="form-label" for="a-von">Von</label>
+      <input type="date" class="form-control" id="a-von" name="von" value="{{ abruf_von }}"></div>
+    <div class="col-sm-4 col-md-3"><label class="form-label" for="a-bis">Bis</label>
+      <input type="date" class="form-control" id="a-bis" name="bis" value="{{ abruf_bis }}"></div>
+    <div class="col-sm-4 col-md-6 d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#abruf">Abbrechen</button>
+      <button type="submit" class="btn btn-primary">{{ ui.icon('download') }} Jetzt abrufen</button></div>
+    <p class="small text-muted mb-0">Holt den Tagesendauszug camt.053 (Version 08, sonst 04) von {{ verbindung.bank_name or 'der Bank' }}. Bereits vorhandene Bewegungen werden erkannt und nicht doppelt angelegt.</p>
+  </form>
+</section>
+{% endif %}
+
+<div class="bl-bento bl-stagger mb-3">
+  <a href="/bank/?status=offen&richtung=CRDT" class="bl-tile span-4">{{ ui.stat(kpi.offen, 'Offene Eingänge', 'alert', 'warning' if kpi.offen else 'success') }}
+    <div class="small text-muted mt-2">{{ kpi.offen_summe | chf }} noch keiner Rechnung zugeordnet</div></a>
+  <a href="/bank/?status=zugeordnet" class="bl-tile span-4">{{ ui.stat(kpi.auto, 'Automatisch zugeordnet', 'check-circle', 'success') }}
+    <div class="small text-muted mt-2">per QR-Referenz · {{ kpi.manuell }} von Hand</div></a>
+  <a href="/bank/ebics" class="bl-tile span-4">
+    {% if kpi.letzter %}{{ ui.stat(kpi.letzter.zeit.strftime('%d.%m.%Y'), 'Letzter Abruf / Import', 'clock', 'info') }}
+    <div class="small text-muted mt-2">{{ kpi.letzter.zeit.strftime('%H:%M') }} Uhr · {{ 'EBICS' if kpi.letzter.aktion == 'abruf' else 'Datei' }}{% if not kpi.letzter.ok %} · mit Fehlern{% endif %}</div>
+    {% else %}{{ ui.stat('–', 'Letzter Abruf / Import', 'clock', 'info') }}<div class="small text-muted mt-2">noch nichts eingelesen</div>{% endif %}</a>
+
+  <section class="bl-tile span-12" aria-labelledby="up-title">
+    <div class="bl-tile-head"><h2 class="bl-tile-title" id="up-title">Auszug hochladen</h2><span class="bl-tile-icon">{{ ui.icon('upload') }}</span></div>
+    <form method="post" action="/bank/upload" enctype="multipart/form-data" class="row g-3 align-items-end">
+      <div class="col-md-8"><label class="form-label" for="u-file">Datei aus dem E-Banking</label>
+        <input type="file" class="form-control" id="u-file" name="file" accept=".xml,.zip,.csv,.xlsx,.xls" required>
+        <div class="form-text">camt.053 / camt.054 als XML oder ZIP (Version 04 oder 08), oder CSV/Excel. Doppelte werden erkannt.</div></div>
+      <div class="col-md-4 d-flex justify-content-end"><button type="submit" class="btn btn-outline-secondary">{{ ui.icon('upload') }} Hochladen und abgleichen</button></div>
+    </form>
+  </section>
+</div>
+
+<form method="get" class="bl-toolbar d-print-none" aria-label="Filter">
+  {% for key, label in [('offen', 'Offen'), ('zugeordnet', 'Zugeordnet'), ('ausgabe', 'Ausgaben'), ('ignoriert', 'Ignoriert'), ('alle', 'Alle')] %}
+  <a class="bl-chip {{ 'active' if status == key }}" href="/bank/?status={{ key }}&richtung={{ richtung }}&q={{ q | urlencode }}&von={{ von }}&bis={{ bis }}">{{ label }}{% if key != 'alle' %} <span class="text-muted">{{ zaehler.get(key, 0) }}</span>{% endif %}</a>
+  {% endfor %}
+  <input type="hidden" name="status" value="{{ status }}">
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-richtung">Richtung</label>
+    <select id="f-richtung" name="richtung" class="form-select">
+      <option value="" {{ 'selected' if not richtung }}>alle</option>
+      <option value="CRDT" {{ 'selected' if richtung == 'CRDT' }}>Eingänge</option>
+      <option value="DBIT" {{ 'selected' if richtung == 'DBIT' }}>Ausgänge</option></select></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-von">Von</label><input type="date" id="f-von" name="von" value="{{ von }}" class="form-control"></div>
+  <div class="d-flex align-items-center gap-2"><label class="form-label mb-0" for="f-bis">Bis</label><input type="date" id="f-bis" name="bis" value="{{ bis }}" class="form-control"></div>
+  <div class="bl-search">{{ ui.icon('search') }}<input class="form-control" type="search" name="q" value="{{ q }}" placeholder="Name, Text oder Referenz" aria-label="Suche"></div>
+  <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('filter') }} Anzeigen</button>
+</form>
+
+<section class="bl-tile is-flush">
+  <div class="bl-tile-head"><h2 class="bl-tile-title">Bewegungen</h2><span class="small text-muted">{{ total }}{% if total > 300 %} (erste 300){% endif %}</span></div>
+  {% if bewegungen %}
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Datum</th><th>Gegenpartei / Text</th><th>Referenz</th><th class="text-end">Betrag</th><th>Status</th><th>Rechnung / Vorschlag</th><th class="text-end">Aktion</th></tr></thead>
+    <tbody>
+    {% for b in bewegungen %}
+    {% set st = b.status_label %}
+    <tr>
+      <td class="tabular text-nowrap">{{ b.buchungsdatum.strftime('%d.%m.%Y') }}
+        <div class="small text-muted">{{ {'ebics': 'EBICS', 'csv': 'CSV/Excel'}.get(b.quelle, 'Datei') }}</div></td>
+      <td class="small">
+        <div class="fw-semibold">{{ b.gegenpartei or ('Eingang' if b.ist_eingang else 'Ausgang') }}</div>
+        {% if b.text %}<div class="text-muted">{{ b.text[:140] }}</div>{% endif %}
+        {% if b.notiz %}<div class="text-muted">{{ ui.icon('info', 'bl-icon-sm') }} {{ b.notiz }}</div>{% endif %}
+      </td>
+      <td class="small tabular text-break">{% if b.referenz %}{{ b.referenz }}{% if b.referenz_typ %} <span class="badge bg-secondary">{{ b.referenz_typ }}</span>{% endif %}{% else %}<span class="text-muted">–</span>{% endif %}</td>
+      <td class="text-end tabular text-nowrap fw-semibold {{ 'text-success' if b.ist_eingang else 'text-danger' }}">{{ '' if b.ist_eingang else '−' }}{{ b.betrag | chf }}{% if b.waehrung and b.waehrung != 'CHF' %} <span class="badge bg-warning">{{ b.waehrung }}</span>{% endif %}</td>
+      <td class="text-nowrap"><span class="bl-status {{ st[1] }}">{{ st[0] }}</span>{% if b.zuordnung_art %}<div class="small text-muted">{{ 'automatisch' if b.zuordnung_art == 'auto' else 'von Hand' }}</div>{% endif %}</td>
+      <td class="small">
+        {% if b.status == 'zugeordnet' and b.invoice_id %}
+          {% set inv = rechnungen.get(b.invoice_id) %}
+          {% if inv %}<a href="/invoices/{{ inv.id }}" class="tabular">{{ inv.invoice_nr }}</a> {{ ui.invoice_status(inv.status) }}
+            {% if inv.member %}<div class="text-muted">{{ inv.member.display_name }}</div>{% endif %}
+          {% else %}<span class="text-muted">Rechnung #{{ b.invoice_id }}</span>{% endif %}
+        {% elif b.status == 'offen' and b.ist_eingang %}
+          {% set vs = vorschlaege.get(b.id) %}
+          {% if vs and vs.hinweis %}<div class="text-warning mb-1">{{ ui.icon('alert', 'bl-icon-sm') }} {{ vs.hinweis }}</div>{% endif %}
+          {% for inv, score, gruende in (vs.treffer if vs else []) %}
+          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="mb-1">
+            <input type="hidden" name="invoice_id" value="{{ inv.id }}"><input type="hidden" name="back" value="{{ zurueck }}">
+            <button type="submit" class="btn btn-ghost btn-sm text-start" title="Trefferpunkte {{ score }}">
+              {{ ui.icon('check', 'bl-icon-sm') }} <span class="tabular">{{ inv.invoice_nr }}</span>
+              {% if inv.member %}· {{ inv.member.display_name }}{% endif %} · offen {{ inv.open_amount | chf }}
+              <span class="text-muted">({{ gruende | join(', ') }})</span></button>
+          </form>
+          {% endfor %}
+          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="d-flex gap-1">
+            <input type="hidden" name="back" value="{{ zurueck }}">
+            <label class="visually-hidden" for="inv-{{ b.id }}">Rechnung wählen</label>
+            <select class="form-select form-select-sm" id="inv-{{ b.id }}" name="invoice_id" required>
+              <option value="">Rechnung wählen …</option>
+              {% for inv in offene %}<option value="{{ inv.id }}">{{ inv.invoice_nr }} · {{ inv.member.display_name if inv.member else '' }} · {{ inv.open_amount | chf }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Zuordnen</button>
+          </form>
+        {% elif not b.ist_eingang %}
+          <span class="text-muted">Ausgabe – wird nicht Rechnungen zugeordnet</span>
+        {% endif %}
+      </td>
+      <td class="text-end text-nowrap">
+        {% if b.status == 'zugeordnet' %}
+        <form method="post" action="/bank/bewegung/{{ b.id }}/rueckgaengig" onsubmit="return confirm('Zuordnung aufheben? Die erzeugte Zahlung wird gelöscht.');">
+          <input type="hidden" name="back" value="{{ zurueck }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('arrow-left') }} Rückgängig</button></form>
+        {% elif b.status == 'ignoriert' %}
+        <form method="post" action="/bank/bewegung/{{ b.id }}/oeffnen">
+          <input type="hidden" name="back" value="{{ zurueck }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('refresh') }} Wieder öffnen</button></form>
+        {% else %}
+        <form method="post" action="/bank/bewegung/{{ b.id }}/ignorieren">
+          <input type="hidden" name="back" value="{{ zurueck }}">
+          <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('x-circle') }} Ignorieren</button></form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  {% call ui.empty('Keine Bewegungen', 'Für diesen Filter gibt es keine Bankbewegungen. Auszug abrufen oder hochladen.', 'bank') %}
+    {% if not ebics_aktiv %}<a href="/bank/ebics" class="btn btn-outline-secondary">{{ ui.icon('key') }} EBICS einrichten</a>{% endif %}
+  {% endcall %}
+  {% endif %}
+</section>
+{% endblock %}

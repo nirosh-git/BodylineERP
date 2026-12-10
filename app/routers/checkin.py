@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request, Form, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from app.templates_config import get_templates
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import and_
 from app.database import get_db
 from app.models.member import Member
@@ -11,6 +11,7 @@ from app.models.invoice import Invoice
 from app.auth import get_current_user_optional, require_empfang
 from datetime import datetime, date, time, timedelta
 from typing import Optional
+from app.services.checkin_vertrag import sortiert
 
 router = APIRouter(prefix="/checkin", tags=["checkin"])
 templates = get_templates()
@@ -40,11 +41,15 @@ def check_member_access(member: Member, db: Session) -> dict:
         result["warnings"].append("Herzlichen Glückwunsch zum Geburtstag!")
         result["is_birthday"] = True
 
-    # Get active contracts
-    active_contracts = db.query(MemberContract).filter(
+    # Get active contracts – in fester Reihenfolge (Zeit-Abo vor Punktekarte,
+    # dann der zuerst endende Vertrag; Regel: app/services/checkin_vertrag.py).
+    # Der erste gültige Vertrag gewährt den Zutritt, wird beim Check-in als
+    # CheckIn.contract_id gespeichert und ist bei Punktekarten auch derjenige,
+    # dem der Eintritt abgezogen wird.
+    active_contracts = sortiert(db.query(MemberContract).filter(
         MemberContract.member_id == member.id,
         MemberContract.is_active == True,
-    ).all()
+    ).all())
 
     valid_contract = None
     for contract in active_contracts:
@@ -121,6 +126,44 @@ def check_member_access(member: Member, db: Session) -> dict:
     return result
 
 
+def _record_checkin(db: Session, member: Member, access: dict, method: str) -> CheckIn:
+    """Check-in erfassen und mit dem Vertrag verknüpfen, der den Zutritt gewährt.
+
+    contract_id = access["contract"] (Auswahl in check_member_access). Bei einer
+    Punktekarte wird genau diesem Vertrag ein Eintritt abgezogen – Verknüpfung
+    und Abzug betreffen immer denselben Vertrag (Barcode und Namenssuche).
+    Zutritt verweigert (kein gültiger Vertrag) → contract_id bleibt NULL.
+    Hinweis: ein Check-in wird auch bei Status «rot» erfasst (bestehendes
+    Verhalten); bei offenem Betrag ist der Vertrag trotzdem gesetzt, also wird
+    auch dann verknüpft und abgezogen.
+    """
+    contract = access["contract"]
+    if contract and contract.contract_type and contract.contract_type.is_punktekarte:
+        pv = contract.punkte_verbleibend
+        if pv is None:
+            pv = contract.contract_type.punkte_total
+        contract.punkte_verbleibend = max(0, pv - 1)
+        access["messages"] = [m for m in access["messages"] if "verbleibend" not in m]
+        access["messages"].insert(0, f"{contract.punkte_verbleibend} Eintritte verbleibend")
+    checkin = CheckIn(member_id=member.id, method=method,
+                      contract_id=contract.id if contract else None)
+    db.add(checkin)
+    db.commit()
+    return checkin
+
+
+def _contract_json(access: dict) -> dict:
+    """Vertragsangaben für die Kiosk-Antwort (Name, Rest-Eintritte)."""
+    c = access["contract"]
+    ct = c.contract_type if c else None
+    return {
+        "contract_id": c.id if c else None,
+        "contract_name": ct.name if ct else "",
+        "punkte_verbleibend": (c.punkte_verbleibend if c.punkte_verbleibend is not None else ct.punkte_total)
+        if ct and ct.is_punktekarte else None,
+    }
+
+
 @router.get("/terminal", response_class=HTMLResponse)
 async def checkin_terminal(request: Request, db: Session = Depends(get_db)):
     """Public check-in terminal - no login required"""
@@ -182,20 +225,7 @@ async def checkin_scan(
         db.commit()
         action = "checkout"
     else:
-        # Checkin — deduct punkt if punktekarte
-        if access["contract"] and access["contract"].contract_type and access["contract"].contract_type.is_punktekarte:
-            contract = access["contract"]
-            pv = contract.punkte_verbleibend
-            if pv is None:
-                pv = contract.contract_type.punkte_total
-            contract.punkte_verbleibend = max(0, pv - 1)
-            # Update message
-            access["messages"] = [m for m in access["messages"] if "verbleibend" not in m]
-            access["messages"].insert(0, f"{contract.punkte_verbleibend} Eintritte verbleibend")
-
-        checkin = CheckIn(member_id=member.id, method="barcode")
-        db.add(checkin)
-        db.commit()
+        _record_checkin(db, member, access, "barcode")
 
     photo_url = ""
     if member.photo_path:
@@ -212,6 +242,7 @@ async def checkin_scan(
         "open_amount": access["open_amount"],
         "is_birthday": access["is_birthday"],
         "is_timestop": access["is_timestop"],
+        **_contract_json(access),
     })
 
 
@@ -241,9 +272,7 @@ async def checkin_by_name(
         db.commit()
         action = "checkout"
     else:
-        checkin = CheckIn(member_id=member.id, method="name_search")
-        db.add(checkin)
-        db.commit()
+        _record_checkin(db, member, access, "name_search")
 
     photo_url = f"/{member.photo_path}" if member.photo_path else ""
 
@@ -258,6 +287,7 @@ async def checkin_by_name(
         "open_amount": access["open_amount"],
         "is_birthday": access["is_birthday"],
         "is_timestop": access["is_timestop"],
+        **_contract_json(access),
     })
 
 
@@ -304,7 +334,8 @@ async def present_members(
     """Who is currently present"""
     present = db.query(CheckIn).filter(
         CheckIn.checkout_time.is_(None)
-    ).order_by(CheckIn.checkin_time.desc()).all()
+    ).options(selectinload(CheckIn.contract).selectinload(MemberContract.contract_type)) \
+        .order_by(CheckIn.checkin_time.desc()).all()
 
     return templates.TemplateResponse("checkin/present.html", {
         "request": request,
@@ -334,6 +365,7 @@ async def manual_checkout(
 async def checkin_history(
     request: Request,
     member_id: int = Query(default=0),
+    contract_id: int = Query(default=0),
     date_from: str = Query(default=""),
     date_to: str = Query(default=""),
     db: Session = Depends(get_db),
@@ -342,18 +374,22 @@ async def checkin_history(
     query = db.query(CheckIn)
     if member_id:
         query = query.filter(CheckIn.member_id == member_id)
+    if contract_id:
+        query = query.filter(CheckIn.contract_id == contract_id)
     if date_from:
         query = query.filter(CheckIn.checkin_time >= datetime.fromisoformat(date_from))
     if date_to:
         dt = datetime.fromisoformat(date_to) + timedelta(days=1)
         query = query.filter(CheckIn.checkin_time < dt)
-    checkins = query.order_by(CheckIn.checkin_time.desc()).limit(500).all()
+    checkins = query.options(selectinload(CheckIn.contract).selectinload(MemberContract.contract_type)) \
+        .order_by(CheckIn.checkin_time.desc()).limit(500).all()
 
     return templates.TemplateResponse("checkin/history.html", {
         "request": request,
         "checkins": checkins,
         "current_user": current_user,
         "member_id": member_id,
+        "contract_id": contract_id,
         "date_from": date_from,
         "date_to": date_to,
     })

@@ -205,6 +205,39 @@ def _process_rows(headers: List[str], data_rows: List) -> List[Dict]:
     return transactions
 
 
+def rechnungsstatus_nachfuehren(invoice, status_ohne_zahlung: Optional[str] = None) -> None:
+    """Status nach einer Zahlung (gleiche Regel wie die manuelle Zahlung in
+    app/routers/invoices.py): voll bezahlt → paid, teilweise → partial.
+    Ist nichts mehr bezahlt (z.B. nach "Rückgängig"), gilt status_ohne_zahlung."""
+    invoice.paid_amount = round(invoice.paid_amount or 0, 2)
+    if invoice.paid_amount >= round(invoice.total or 0, 2) and invoice.paid_amount > 0:
+        invoice.status = "paid"
+    elif invoice.paid_amount > 0:
+        invoice.status = "partial"
+    elif status_ohne_zahlung:
+        invoice.status = status_ohne_zahlung
+
+
+def zahlung_buchen(db, invoice, amount: float, pay_date: date, reference: Optional[str] = None,
+                   notes: Optional[str] = None, method: str = "bank"):
+    """Zahlung auf eine Rechnung erfassen und den Rechnungsstatus nachführen.
+    Gemeinsam für den Bank-Import (CSV/Excel) und den Bankabgleich (camt/EBICS).
+    Die Buchhaltung bucht die Zahlung beim nächsten Abgleich (Bank/QR → 1020 an 1100)."""
+    from app.models.invoice import Payment
+    payment = Payment(
+        invoice_id=invoice.id,
+        amount=round(amount, 2),
+        date=pay_date,
+        reference_nr=reference or None,
+        notes=notes or None,
+        payment_method=method,
+    )
+    db.add(payment)
+    invoice.paid_amount = (invoice.paid_amount or 0) + round(amount, 2)
+    rechnungsstatus_nachfuehren(invoice)
+    return payment
+
+
 def match_bank_payments(transactions: List[Dict], db) -> Tuple[List[Dict], List[Dict]]:
     """
     Gleicht Bank-Transaktionen mit offenen Rechnungen ab.
@@ -272,20 +305,10 @@ def match_bank_payments(transactions: List[Dict], db) -> Tuple[List[Dict], List[
             # QR-/ESR-Referenz der Rechnung im Bankbeleg → Zahlung per QR-Rechnung
             via_qr_ref = bool(invoice.payment_reference
                               and invoice.payment_reference in ref.replace(" ", ""))
-            payment = Payment(
-                invoice_id=invoice.id,
-                amount=pay_amount,
-                date=tx_date,
-                reference_nr=ref[:100] if ref else None,
-                notes=f"Bank-Import: {tx_name}" if tx_name else "Bank-Import",
-                payment_method="qr" if via_qr_ref else "bank",
-            )
-            db.add(payment)
-            invoice.paid_amount = (invoice.paid_amount or 0) + pay_amount
-            if invoice.paid_amount >= invoice.total:
-                invoice.status = "paid"
-            elif invoice.paid_amount > 0:
-                invoice.status = "partial"
+            zahlung_buchen(db, invoice, pay_amount, tx_date,
+                           reference=ref[:100] if ref else None,
+                           notes=f"Bank-Import: {tx_name}" if tx_name else "Bank-Import",
+                           method="qr" if via_qr_ref else "bank")
 
             matched.append({
                 "transaction": tx,

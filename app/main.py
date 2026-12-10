@@ -12,7 +12,7 @@ import sys
 from app.database import engine, Base, get_db
 from app.models import *  # noqa: F401 - import all models for table creation
 from app.auth import get_current_user_optional
-from app.routers import auth, members, contracts, checkin, invoices, reports, system, finanzen, tarif595, buchhaltung
+from app.routers import auth, members, contracts, checkin, invoices, reports, system, finanzen, tarif595, buchhaltung, bank
 
 
 def _get_base_dir():
@@ -110,13 +110,23 @@ async def lifespan(app: FastAPI):
     # Start background auto-checkout task
     task = asyncio.create_task(auto_checkout_loop())
 
+    # Optional: Kontoauszuege per EBICS automatisch abrufen (EBICS_AUTO=1)
+    from app.config import EBICS_AUTO
+    bank_task = None
+    if EBICS_AUTO:
+        from app.services.bankabgleich import auto_abruf_loop
+        bank_task = asyncio.create_task(auto_abruf_loop())
+
     yield
 
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    for t in (task, bank_task):
+        if t is None:
+            continue
+        t.cancel()
+        try:
+            await t
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -147,6 +157,7 @@ app.include_router(system.router)
 app.include_router(finanzen.router)
 app.include_router(tarif595.router)
 app.include_router(buchhaltung.router)
+app.include_router(bank.router)
 
 
 @app.get("/", response_class=HTMLResponse)

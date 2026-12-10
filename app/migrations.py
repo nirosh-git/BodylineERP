@@ -156,6 +156,103 @@ def drop_stale_foreign_keys(db) -> list:
     return fixed
 
 
+def backfill_checkin_contract(db) -> dict:
+    """Alte Check-ins nachträglich mit dem Vertrag verknüpfen (CheckIn.contract_id).
+
+    Nur Zeilen mit contract_id NULL. Kandidaten: Verträge des Mitglieds, die
+    zum Check-in-Zeitpunkt gültig waren (Laufzeit, kein Time-Stop, nicht vorher
+    beendet, Zeitfenster – app/services/checkin_vertrag.gueltig_am). Eine
+    Punktekarte gilt als aufgebraucht, sobald ihr so viele Check-ins zugeordnet
+    sind, wie sie Punkte hat. Mehrere Kandidaten → dieselbe Regel wie am Kiosk
+    (Zeit-Abo vor Punktekarte, dann der zuerst endende Vertrag). Kein Kandidat →
+    bleibt NULL (z.B. Zutritt verweigert). Idempotent; vor der ersten Änderung
+    wird checkin.db nach BACKUPS_DIR gesichert (vor_checkin_vertrag_…).
+
+    Betrachtet werden nur Check-ins bis zur höchsten Id beim ersten Lauf
+    (Einstellung «checkin_vertrag_bis_id»): neuere Check-ins mit NULL hat der
+    Kiosk bewusst ohne Vertrag erfasst (Zutritt verweigert) – die dürfen nicht
+    nachträglich z.B. einer aufgebrauchten Karte zugeordnet werden. Noch nicht
+    zuordenbare alte Check-ins werden bei jedem Start erneut geprüft (z.B. wenn
+    ein Vertrag nachträglich erfasst wurde).
+    """
+    import os
+    import sqlite3
+    from collections import defaultdict
+    from datetime import datetime
+    from app.config import BACKUPS_DIR
+    from app.database import DB_PATHS
+    from sqlalchemy import func
+    from app.models.buchhaltung import FibuEinstellung
+    from app.models.checkin import CheckIn
+    from app.models.contract import MemberContract
+    from app.services import checkin_vertrag as cv
+
+    stats = {"offen": 0, "eindeutig": 0, "mehrdeutig": 0, "ohne": 0}
+    db.execute(text('CREATE INDEX IF NOT EXISTS "checkin"."ix_checkin_checkins_contract_id" '
+                    'ON "checkins" ("contract_id")'))
+    marke = db.get(FibuEinstellung, "checkin_vertrag_bis_id")
+    if marke is None:
+        marke = FibuEinstellung(schluessel="checkin_vertrag_bis_id",
+                                wert=str(db.query(func.max(CheckIn.id)).scalar() or 0))
+        db.add(marke)
+    db.commit()
+    bis_id = int(marke.wert or 0)
+    member_ids = [r[0] for r in db.query(CheckIn.member_id).filter(
+        CheckIn.contract_id.is_(None), CheckIn.id <= bis_id).distinct()]
+    if not member_ids:
+        return stats
+
+    vertraege = defaultdict(list)
+    for c in db.query(MemberContract).filter(MemberContract.member_id.in_(member_ids)).all():
+        vertraege[c.member_id].append(c)
+
+    updates = []                                    # (checkin_id, contract_id)
+    for mid in member_ids:
+        verbraucht = defaultdict(int)               # Punktekarte → zugeordnete Check-ins
+        for ci in db.query(CheckIn).filter(CheckIn.member_id == mid).order_by(CheckIn.checkin_time, CheckIn.id):
+            if ci.contract_id is not None:
+                verbraucht[ci.contract_id] += 1
+                continue
+            if ci.id > bis_id:
+                continue
+            stats["offen"] += 1
+            kand = []
+            for c in vertraege.get(mid, []):
+                if not cv.gueltig_am(c, ci.checkin_time):
+                    continue
+                if cv.ist_punktekarte(c) and verbraucht[c.id] >= (c.contract_type.punkte_total or 0):
+                    continue
+                kand.append(c)
+            if not kand:
+                stats["ohne"] += 1
+                continue
+            stats["eindeutig" if len(kand) == 1 else "mehrdeutig"] += 1
+            wahl = cv.waehle(kand)
+            verbraucht[wahl.id] += 1
+            updates.append((ci.id, wahl.id))
+    db.rollback()                                   # nur gelesen; Sitzung freigeben vor dem Backup
+    if not updates:
+        return stats
+
+    src_path = DB_PATHS.get("checkin")
+    if src_path and os.path.exists(src_path):
+        os.makedirs(BACKUPS_DIR, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        dst_path = os.path.join(BACKUPS_DIR, f"vor_checkin_vertrag_{stamp}_{os.path.basename(src_path)}")
+        src, dst = sqlite3.connect(src_path), sqlite3.connect(dst_path)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+
+    for cid, vid in updates:
+        db.execute(text('UPDATE "checkin"."checkins" SET contract_id = :v WHERE id = :i AND contract_id IS NULL'),
+                   {"v": vid, "i": cid})
+    db.commit()
+    return stats
+
+
 def run_all(db) -> None:
     for col in add_missing_columns(db):
         print(f"Migration: Spalte {col} ergänzt")
@@ -164,3 +261,9 @@ def run_all(db) -> None:
     n = migrate_mwst_2024(db)
     if n:
         print(f"Migration: MwSt-Satz bei {n} Artikel(n)/Vertragsart(en) aktualisiert")
+    st = backfill_checkin_contract(db)
+    if st["eindeutig"] + st["mehrdeutig"]:
+        # nur ASCII/Latin-1 ausgeben: die Windows-Konsole (cp1252) bricht sonst den Start ab
+        print(f"Migration: {st['offen']} Check-ins ohne Vertrag geprüft, zugeordnet "
+              f"{st['eindeutig'] + st['mehrdeutig']} (eindeutig {st['eindeutig']}, nach Regel "
+              f"{st['mehrdeutig']}), ohne gültigen Vertrag {st['ohne']}")

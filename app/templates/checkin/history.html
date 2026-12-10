@@ -29,12 +29,14 @@
         <label class="form-label" for="f-member">Mitglied-Nr.</label>
         <input type="number" id="f-member" name="member_id" class="form-control" value="{{ member_id or '' }}" placeholder="Alle">
     </div>
+    {% if contract_id %}<input type="hidden" name="contract_id" value="{{ contract_id }}">{% endif %}
     <button type="submit" class="btn btn-primary">{{ ui.icon('filter') }} Filtern</button>
     <div class="d-flex flex-wrap gap-2 ms-lg-auto">
         <a class="bl-chip {{ 'active' if date_from == t and date_to == t }}" href="?date_from={{ t }}&date_to={{ t }}">Heute</a>
         <a class="bl-chip {{ 'active' if date_from == month_start and date_to == t }}" href="?date_from={{ month_start }}&date_to={{ t }}">Dieser Monat</a>
         <a class="bl-chip {{ 'active' if date_from == year_start and date_to == t }}" href="?date_from={{ year_start }}&date_to={{ t }}">Dieses Jahr</a>
-        <a class="bl-chip {{ 'active' if not date_from and not date_to and not member_id }}" href="/checkin/history">Alle</a>
+        {% if contract_id %}<a class="bl-chip active" href="/contracts/{{ contract_id }}" title="Nur Besuche mit diesem Vertrag">Vertrag #{{ contract_id }}</a>{% endif %}
+        <a class="bl-chip {{ 'active' if not date_from and not date_to and not member_id and not contract_id }}" href="/checkin/history">Alle</a>
     </div>
 </form>
 
@@ -48,6 +50,7 @@
                     <th>Check-in</th>
                     <th>Check-out</th>
                     <th>Dauer</th>
+                    <th>Vertrag</th>
                     <th>Methode</th>
                 </tr>
             </thead>
@@ -55,7 +58,7 @@
                 {% for ci in checkins %}
                 {% if loop.changed(ci.checkin_time.date()) %}
                 <tr class="table-secondary">
-                    <th colspan="5" scope="rowgroup" class="small">
+                    <th colspan="6" scope="rowgroup" class="small">
                         <span class="d-inline-flex align-items-center gap-2">{{ ui.icon('calendar', 'bl-icon-sm') }}{{ ci.checkin_time | datum_lang }}</span>
                     </th>
                 </tr>
@@ -81,6 +84,16 @@
                     </td>
                     <td class="tabular">
                         {% if ci.duration_minutes %}{{ ci.duration_minutes | int }} Min{% else %}<span class="text-muted">–</span>{% endif %}
+                    </td>
+                    <td class="small">
+                        {% if ci.contract %}
+                        <a href="/contracts/{{ ci.contract_id }}">{{ ci.contract.contract_type.name if ci.contract.contract_type else 'Vertrag' }}</a>
+                        <span class="text-muted tabular">#{{ ci.contract_id }}</span>
+                        {% elif ci.contract_id %}
+                        <span class="text-muted tabular">#{{ ci.contract_id }} (gelöscht)</span>
+                        {% else %}
+                        <span class="text-muted" title="Kein gültiger Vertrag beim Check-in">–</span>
+                        {% endif %}
                     </td>
                     <td>
                         {% set m = methods.get(ci.method or 'barcode', (ci.method, 'scan')) %}

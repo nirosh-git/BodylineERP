@@ -23,10 +23,15 @@ Kumulierter Ertrag R(t) = min(E(t), fakturiert netto bis t), nie negativ:
   = Gutschrift (Rechnung mit Minusbetrag, «Vertrag #<id>») + negative Zahlung →
   2030 an Debitor/Kasse und MWST-Korrektur 2200; die Aufloesung folgt automatisch.
 - Mehrfach-/Punktekarte (ContractType.is_punktekarte): E(t) = Vertragsertrag ×
-  Eintritte bis t / Punkte total, Rest bei Ablauf. Eintritte = Check-ins des
-  Mitglieds im Gueltigkeitszeitraum. Check-ins sind nicht mit einem Vertrag
-  verknuepft: hat das Mitglied im selben Zeitraum einen weiteren Vertrag, wird
-  pro rata temporis aufgeloest (Fallback, in der Ansicht markiert).
+  Eintritte bis t / Punkte total, Rest bei Ablauf. Eintritte = Check-ins mit
+  CheckIn.contract_id = dieser Vertrag (der Kiosk speichert den Vertrag, der den
+  Zutritt gewaehrt hat; alte Check-ins ordnet die Start-Migration zu). Fuer
+  Check-ins ohne Vertragsbezug (contract_id NULL) im Gueltigkeitszeitraum gilt
+  die alte Heuristik: ohne weiteren Vertrag des Mitglieds zaehlen sie als
+  Eintritte dieser Karte; hat das Mitglied im selben Zeitraum einen weiteren
+  Vertrag, sind sie nicht zuordenbar und es wird pro rata temporis aufgeloest
+  (Fallback, in der Ansicht markiert) – nur dann, nicht mehr bei jeder
+  Ueberlappung.
 """
 from __future__ import annotations
 
@@ -198,13 +203,23 @@ def vertraege(db: Session, ks: dict, pflichtig, null_code: str) -> Dict[int, Ver
                 if o.start_date <= ende and o_ende >= c.start_date:
                     ueberlappt = True
                     break
+            # Verknuepfte Check-ins zaehlen immer; ohne Vertragsbezug (NULL) nur im
+            # Gueltigkeitszeitraum und nur, wenn eindeutig (kein weiterer Vertrag).
+            checkins = [r[0].date() for r in db.query(CheckIn.checkin_time)
+                        .filter(CheckIn.contract_id == c.id).all()]
             von = datetime.combine(c.start_date, datetime.min.time())
             q = db.query(CheckIn.checkin_time).filter(CheckIn.member_id == c.member_id,
+                                                      CheckIn.contract_id.is_(None),
                                                       CheckIn.checkin_time >= von)
             if ende != date.max:
                 q = q.filter(CheckIn.checkin_time < datetime.combine(ende + timedelta(days=1),
                                                                      datetime.min.time()))
-            checkins = [r[0].date() for r in q.all()]
+            ohne_bezug = [r[0].date() for r in q.all()]
+            if ueberlappt:
+                # nicht zuordenbar → Fallback nur, wenn es solche Check-ins gibt
+                ueberlappt = bool(ohne_bezug)
+            else:
+                checkins += ohne_bezug
         out[cid] = Vertrag(c, ct, sorted(invs, key=lambda i: (i.date, i.id)), netto, checkins, ueberlappt)
     return out
 
@@ -285,7 +300,8 @@ def signatur_teile(db: Session):
                                     func.group_concat(MemberContract.paused_from),
                                     func.group_concat(MemberContract.paused_to),
                                     func.sum(MemberContract.is_active)).one()))
-        teile.append(tuple(db.query(func.count(CheckIn.id), func.max(CheckIn.id)).one()))
+        teile.append(tuple(db.query(func.count(CheckIn.id), func.max(CheckIn.id),
+                                    func.count(CheckIn.contract_id), func.sum(CheckIn.contract_id)).one()))
     except Exception:  # noqa: BLE001
         pass
     return teile
