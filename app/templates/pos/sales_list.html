@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Kasse – Verkäufe – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/pos/terminal" class="text-decoration-none">Kasse</a></li>
+<li class="breadcrumb-item active">Verkäufe</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Kassenverkäufe</h2>
+    <div class="d-flex gap-2">
+        <a href="/pos/terminal" class="btn btn-primary">Kasse öffnen</a>
+        <a href="/pos/sales/export?date_from={{ date_from }}&date_to={{ date_to }}" class="btn btn-outline-secondary">CSV Export</a>
+        {% if current_user and current_user.role >= 2 %}
+        <a href="/pos/tagesabschluss" class="btn btn-outline-success">Tagesabschluss</a>
+        <a href="/pos/finanzen" class="btn btn-outline-danger">MwSt / Finanzen</a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Filter -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Von</label>
+                <input type="date" name="date_from" class="form-control form-control-sm" value="{{ date_from }}">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Bis</label>
+                <input type="date" name="date_to" class="form-control form-control-sm" value="{{ date_to }}">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Filtern</button>
+            </div>
+            <div class="col-md-2">
+                <a href="/pos/" class="btn btn-sm btn-outline-secondary w-100">Zurücksetzen</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Totals -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Bar</div>
+                <div class="fw-bold fs-5">CHF {{ "%.2f"|format(totals.bar) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Karte</div>
+                <div class="fw-bold fs-5">CHF {{ "%.2f"|format(totals.karte) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Twint</div>
+                <div class="fw-bold fs-5">CHF {{ "%.2f"|format(totals.twint) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center bg-primary text-white">
+            <div class="card-body">
+                <div class="small opacity-75">Total</div>
+                <div class="fw-bold fs-5">CHF {{ "%.2f"|format(grand_total) }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sales Table -->
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Quittung</th>
+                    <th>Datum/Zeit</th>
+                    <th>Artikel</th>
+                    <th>Menge</th>
+                    <th class="text-end">Netto</th>
+                    <th class="text-end">MwSt</th>
+                    <th class="text-end">Total</th>
+                    <th>Zahlung</th>
+                    <th>Mitglied</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sales %}
+                <tr>
+                    <td class="small">
+                        {% if s.receipt_nr %}
+                        <a href="/pos/receipt/{{ s.receipt_nr }}" target="_blank" class="text-decoration-none">{{ s.receipt_nr }}</a>
+                        {% else %}–{% endif %}
+                    </td>
+                    <td class="small">{{ s.sale_date.strftime('%d.%m.%Y %H:%M') if s.sale_date else '–' }}</td>
+                    <td>{{ s.article_name }}</td>
+                    <td>{{ s.quantity | int if s.quantity == s.quantity | int else s.quantity }}</td>
+                    <td class="text-end small">{{ "%.2f"|format(s.subtotal or s.total_price) }}</td>
+                    <td class="text-end small text-muted">{{ "%.2f"|format(s.vat_amount or 0) }}</td>
+                    <td class="text-end fw-bold">{{ "%.2f"|format(s.total_price) }}</td>
+                    <td>
+                        {% if s.payment_method == 'bar' %}<span class="badge bg-success">Bar</span>
+                        {% elif s.payment_method == 'karte' %}<span class="badge bg-primary">Karte</span>
+                        {% elif s.payment_method == 'twint' %}<span class="badge bg-warning text-dark">Twint</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if s.member %}
+                        <a href="/members/{{ s.member.id }}">{{ s.member.full_name }}</a>
+                        {% else %}–{% endif %}
+                    </td>
+                    <td>
+                        {% if current_user and current_user.role >= 2 and s.receipt_nr %}
+                        <form method="POST" action="/pos/storno/{{ s.receipt_nr }}" class="d-inline">
+                            <button type="submit" class="btn btn-xs btn-outline-danger"
+                                    onclick="return confirm('Quittung {{ s.receipt_nr }} wirklich stornieren?')"
+                                    title="Storno">&#x274C;</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="10" class="text-center text-muted py-4">Keine Verkäufe gefunden</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

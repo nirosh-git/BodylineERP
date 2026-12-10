@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}{% if ctype %}Vertragsart bearbeiten{% else %}Neue Vertragsart{% endif %} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/contracts/types" class="text-decoration-none">Vertragsarten</a></li>
+<li class="breadcrumb-item active">{% if ctype %}Bearbeiten{% else %}Neu{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">{% if ctype %}Vertragsart bearbeiten{% else %}Neue Vertragsart{% endif %}</h2>
+    <a href="/contracts/types" class="btn btn-outline-secondary">Abbrechen</a>
+</div>
+
+<div class="card border-0 shadow-sm" style="max-width:600px;">
+    <div class="card-body">
+        <form method="POST" action="{% if ctype %}/contracts/types/{{ ctype.id }}/edit{% else %}/contracts/types/new{% endif %}">
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Name <span class="text-danger">*</span></label>
+                <input type="text" name="name" class="form-control" required
+                       value="{{ ctype.name if ctype else '' }}"
+                       placeholder="z.B. Jahresabo Standard, 6-Monats-Abo, Tagespass">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Beschreibung</label>
+                <textarea name="description" class="form-control" rows="2">{{ ctype.description or '' if ctype else '' }}</textarea>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Preis CHF <span class="text-danger">*</span></label>
+                    <input type="number" name="price" class="form-control" step="0.05" min="0" required
+                           value="{{ ctype.price if ctype else '0.00' }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Laufzeit (Monate)</label>
+                    <input type="number" name="duration_months" class="form-control" min="0"
+                           value="{{ ctype.duration_months if ctype else '12' }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">MwSt %</label>
+                    <input type="number" name="vat_rate" class="form-control" step="0.1" min="0"
+                           value="{{ ctype.vat_rate if ctype else '7.7' }}">
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Zutritt ab (Uhrzeit)</label>
+                    <input type="time" name="time_from" class="form-control"
+                           value="{{ ctype.time_from if ctype else '00:00' }}">
+                    <div class="form-text">00:00 = ganztags</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Zutritt bis (Uhrzeit)</label>
+                    <input type="time" name="time_to" class="form-control"
+                           value="{{ ctype.time_to if ctype else '23:59' }}">
+                    <div class="form-text">23:59 = ganztags</div>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" name="is_abo" id="is_abo"
+                           {% if not ctype or ctype.is_abo %}checked{% endif %}>
+                    <label class="form-check-label fw-semibold" for="is_abo">
+                        Abonnement (wiederkehrend)
+                    </label>
+                </div>
+                <div class="form-text">Aktiviert = Abo/Mitgliedschaft. Deaktiviert = Einzelleistung.</div>
+            </div>
+
+            <div class="mb-4">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" name="is_punktekarte" id="is_punktekarte"
+                           {% if ctype and ctype.is_punktekarte %}checked{% endif %}
+                           onchange="togglePunkte(this.checked)">
+                    <label class="form-check-label fw-semibold" for="is_punktekarte">
+                        Punktekarte
+                    </label>
+                </div>
+                <div class="form-text">Mitglieder erhalten eine feste Anzahl Eintritte statt zeitbasiertem Zugang.</div>
+                <div id="punkte-total-field" class="mt-2" {% if not ctype or not ctype.is_punktekarte %}style="display:none;"{% endif %}>
+                    <label class="form-label fw-semibold">Anzahl Punkte (Eintritte)</label>
+                    <input type="number" name="punkte_total" class="form-control" min="1" max="999"
+                           value="{{ ctype.punkte_total if ctype else '10' }}" style="max-width:150px;">
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 justify-content-end">
+                <a href="/contracts/types" class="btn btn-outline-secondary">Abbrechen</a>
+                <button type="submit" class="btn btn-primary px-5">
+                    {% if ctype %}Speichern{% else %}Anlegen{% endif %}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function togglePunkte(checked) {
+    document.getElementById('punkte-total-field').style.display = checked ? '' : 'none';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Vertragsarten – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Vertragsarten</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Vertragsarten</h2>
+    <a href="/contracts/types/new" class="btn btn-primary">&#x2795; Neue Vertragsart</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Name</th>
+                        <th>Typ</th>
+                        <th>Preis CHF</th>
+                        <th>Laufzeit</th>
+                        <th>Zeitfenster</th>
+                        <th>MwSt</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in types %}
+                    <tr>
+                        <td class="fw-semibold">{{ t.name }}</td>
+                        <td>
+                            {% if t.is_abo %}
+                            <span class="badge bg-primary">Abo</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Einzel</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ "%.2f"|format(t.price) }}</td>
+                        <td>{{ t.duration_months }} Monate</td>
+                        <td class="small text-muted">{{ t.time_from }} – {{ t.time_to }} Uhr</td>
+                        <td class="small">{{ t.vat_rate }}%</td>
+                        <td>
+                            {% if t.is_active %}
+                            <span class="badge bg-success">Aktiv</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Inaktiv</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="/contracts/types/{{ t.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F; Bearbeiten</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">
+                            Noch keine Vertragsarten angelegt.
+                            <a href="/contracts/types/new">Erste Vertragsart anlegen</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

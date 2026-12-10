@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Barcode Generator – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/system/" class="text-decoration-none">System</a></li>
+<li class="breadcrumb-item active">Barcode Generator</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">&#x1F4F7; Barcode Generator</h2>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">Barcode erstellen</div>
+            <div class="card-body">
+                <form method="POST" action="/system/barcode-generator">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Code / Text</label>
+                        <input type="text" name="code" class="form-control"
+                               value="{{ code or '' }}"
+                               placeholder="z.B. BL000042 oder beliebiger Text"
+                               required autofocus>
+                        <div class="form-text">Code128 Format. Für Mitglieder: BL + 6-stellige EDV-Nr (z.B. BL000042)</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Barcode generieren</button>
+                </form>
+            </div>
+        </div>
+
+        {% if barcode_url %}
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white fw-semibold">Ergebnis</div>
+            <div class="card-body text-center">
+                <img src="{{ barcode_url }}" class="img-fluid mb-3" style="max-height:100px;"
+                     onerror="this.alt='Barcode konnte nicht geladen werden'">
+                <div class="text-muted small mb-3">Code: <strong>{{ code }}</strong></div>
+                <a href="{{ barcode_url }}" download class="btn btn-outline-primary">
+                    &#x1F4E5; Barcode herunterladen
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">Mitglieder-Barcodes</div>
+            <div class="card-body">
+                <p class="text-muted small">
+                    Barcodes für einzelne Mitglieder können direkt aus dem Mitgliederprofil
+                    generiert und auf dem Ausweis gedruckt werden.
+                </p>
+                <a href="/members/" class="btn btn-outline-secondary w-100">
+                    Zu den Mitgliedern
+                </a>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white fw-semibold">&#x2139; Barcode Format</div>
+            <div class="card-body small text-muted">
+                <ul class="mb-0">
+                    <li>Format: Code128 (automatische Zeichenoptimierung)</li>
+                    <li>Lesbar mit allen Standard-Barcodescannern</li>
+                    <li>Mitgliedsbarcodes: <code>BL000001</code> bis <code>BL999999</code></li>
+                    <li>Scanner sendet Barcode als Tastatureingabe an den Browser</li>
+                    <li>Das Terminal erkennt schnelle Eingaben automatisch als Scan</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}Dashboard – Bodyline ERP{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Dashboard</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Dashboard</h2>
+    <span class="text-muted">{{ today.strftime('%A, %d. %B %Y') }}</span>
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="card kpi-card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-primary-soft text-primary">&#x1F465;</div>
+                <div>
+                    <div class="kpi-value">{{ total_members }}</div>
+                    <div class="kpi-label">Aktive Mitglieder</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card kpi-card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-success-soft text-success">&#x1F7E2;</div>
+                <div>
+                    <div class="kpi-value text-success">{{ present_now }}</div>
+                    <div class="kpi-label">Jetzt anwesend</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card kpi-card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-info-soft text-info">&#x1F4C5;</div>
+                <div>
+                    <div class="kpi-value">{{ checkins_today }}</div>
+                    <div class="kpi-label">Check-ins heute</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="card kpi-card border-0 shadow-sm h-100">
+            <div class="card-body d-flex align-items-center gap-3">
+                <div class="kpi-icon bg-warning-soft text-warning">&#x1F4B0;</div>
+                <div>
+                    <div class="kpi-value text-danger">CHF {{ "%.2f"|format(open_invoices_amount) }}</div>
+                    <div class="kpi-label">Offene Beträge ({{ open_invoices_count }})</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Alerts Row -->
+<div class="row g-3 mb-4">
+    {% if expiring_contracts %}
+    <div class="col-md-6">
+        <div class="card border-warning shadow-sm">
+            <div class="card-header bg-warning text-dark fw-bold">
+                &#x26A0; Ablaufende Verträge (nächste 30 Tage)
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Mitglied</th>
+                                <th>Vertragsart</th>
+                                <th>Ablauf</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in expiring_contracts[:8] %}
+                            <tr>
+                                <td>
+                                    <a href="/members/{{ c.member_id }}" class="text-decoration-none fw-semibold">
+                                        {{ c.member.full_name }}
+                                    </a>
+                                </td>
+                                <td class="text-muted small">{{ c.contract_type.name if c.contract_type else '-' }}</td>
+                                <td>
+                                    <span class="badge {% if (c.end_date - today).days <= 7 %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+                                        {{ c.end_date.strftime('%d.%m.%Y') }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-secondary">
+                                        Verlängern
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="col-md-{% if expiring_contracts %}6{% else %}12{% endif %}">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-bold border-bottom">
+                &#x1F550; Letzte Check-ins
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Zeit</th>
+                                <th>Mitglied</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ci in recent_checkins %}
+                            <tr>
+                                <td class="text-muted small">{{ ci.checkin_time.strftime('%H:%M') }}</td>
+                                <td>
+                                    <a href="/members/{{ ci.member_id }}" class="text-decoration-none">
+                                        {{ ci.member.full_name if ci.member else 'Unbekannt' }}
+                                    </a>
+                                </td>
+                                <td>
+                                    {% if ci.checkout_time %}
+                                        <span class="badge bg-secondary">Ausgecheckt</span>
+                                    {% else %}
+                                        <span class="badge bg-success">Anwesend</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="3" class="text-center text-muted py-3">Noch keine Check-ins heute</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Action Buttons -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white fw-bold border-bottom">Schnellzugriff</div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/checkin/terminal" class="btn btn-outline-primary w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x1F6AA;</span>
+                    <span class="small fw-semibold">Terminal</span>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/members/new" class="btn btn-outline-success w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x2795;</span>
+                    <span class="small fw-semibold">Neues Mitglied</span>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/invoices/new" class="btn btn-outline-warning w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x1F4C3;</span>
+                    <span class="small fw-semibold">Neue Rechnung</span>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/checkin/present" class="btn btn-outline-info w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x1F7E2;</span>
+                    <span class="small fw-semibold">Wer ist da</span>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/reports/debtors" class="btn btn-outline-danger w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x1F4CA;</span>
+                    <span class="small fw-semibold">Debitoren</span>
+                </a>
+            </div>
+            <div class="col-6 col-md-4 col-lg-2">
+                <a href="/reports/statistics" class="btn btn-outline-secondary w-100 d-flex flex-column align-items-center py-3 gap-1">
+                    <span style="font-size:1.5rem;">&#x1F4C8;</span>
+                    <span class="small fw-semibold">Statistiken</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

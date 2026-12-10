@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+
+# Laufzeitdaten (Mitgliederdaten, nicht ins Repo!)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/einstellungen.json
+uploads/
+backups/
+.webview_cache/
+
+# Generierte Dateien
+app/static/pdfs/
+app/static/barcodes/
+
+# Logs
+error.txt
+*.log

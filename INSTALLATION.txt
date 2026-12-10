@@ -1,0 +1,109 @@
+================================================================
+  BODYLINE ERP - Desktop Installation für Windows 11
+  Fitnesszentrum Bodyline GmbH
+================================================================
+
+VORAUSSETZUNGEN
+===============
+- Windows 11 (64-Bit)
+- Python 3.12 oder höher (nur zum Builden)
+  Download: https://www.python.org/downloads/
+  WICHTIG: Bei Installation "Add Python to PATH" ankreuzen!
+
+
+VARIANTE A: EXE SELBER BUILDEN
+===============================
+
+1. Diesen gesamten Ordner "BodylineERP_Desktop" auf den
+   Windows 11 PC kopieren (z.B. auf den Desktop).
+
+2. "build_windows.bat" doppelklicken und warten.
+   → Dauert ca. 3-5 Minuten beim ersten Mal.
+
+3. Nach erfolgreichem Build befindet sich die App in:
+   dist\BodylineERP\BodylineERP.exe
+
+4. Den Ordner "dist\BodylineERP" an den gewünschten Ort
+   kopieren (z.B. C:\Programme\BodylineERP\).
+
+5. Optional: Verknüpfung auf dem Desktop erstellen:
+   - Rechtsklick auf BodylineERP.exe
+   - "Senden an" → "Desktop (Verknüpfung erstellen)"
+
+
+VARIANTE B: DIREKT STARTEN (ohne EXE-Build)
+=============================================
+
+1. Python 3.12+ installieren (siehe oben).
+
+2. Kommandozeile (CMD) öffnen, in den Ordner wechseln:
+   cd C:\Users\IhrName\Desktop\BodylineERP_Desktop
+
+3. Abhängigkeiten installieren:
+   pip install -r requirements.txt
+
+4. Applikation starten:
+   python bodyline_desktop.py
+
+
+ERSTER START
+============
+Das Programm öffnet ein eigenes Fenster (kein Browser nötig).
+
+Standard-Logins:
+  Administrator:  admin    / admin123
+  Empfang:        empfang  / empfang123
+
+→ Passwörter bitte nach dem ersten Login ändern!
+   (System → Passwort ändern)
+
+
+ORDNERSTRUKTUR NACH INSTALLATION
+=================================
+BodylineERP/
+├── BodylineERP.exe          ← Programm starten
+├── data/                    ← Datenbanken (BACKUP-RELEVANT!)
+│   ├── stammdaten.db        ← Mitglieder, Benutzer
+│   ├── vertraege.db         ← Verträge, Vertragsarten
+│   ├── finanzen.db          ← Rechnungen, Kasse, POS
+│   ├── checkin.db           ← Check-in Protokoll
+│   └── artikel.db           ← Artikel & Leistungen
+├── uploads/                 ← Fotos, Dokumente
+│   ├── photos/
+│   └── documents/
+├── backups/                 ← Automatische Backups
+└── _internal/               ← Programm-Dateien (nicht ändern!)
+
+
+BACKUP
+======
+WICHTIG: Regelmässig den Ordner "data/" sichern!
+
+Empfohlene Backup-Strategie:
+- Täglich: data/ Ordner auf USB-Stick oder Netzlaufwerk kopieren
+- Wöchentlich: Gesamten BodylineERP-Ordner sichern
+- Oder: Im Programm unter System → Backup erstellen
+  (erstellt eine ZIP-Datei mit allen 5 Datenbanken)
+
+
+FEHLERBEHEBUNG
+==============
+Problem: "DLL nicht gefunden" oder "vcruntime140.dll fehlt"
+Lösung:  Microsoft Visual C++ Redistributable installieren:
+         https://aka.ms/vs/17/release/vc_redist.x64.exe
+
+Problem: Fenster bleibt weiss / lädt nicht
+Lösung:  Microsoft Edge WebView2 Runtime installieren:
+         https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+
+Problem: Programm startet nicht
+Lösung:  Als Administrator ausführen (Rechtsklick → Als Admin)
+
+Problem: Daten nach Update verloren
+Lösung:  Nur die EXE und _internal ersetzen, NICHT den data/ Ordner!
+
+
+SUPPORT
+=======
+HILOTEC – Nirosh Kailasanathan
+================================================================

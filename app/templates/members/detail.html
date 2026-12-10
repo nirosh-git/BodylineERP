@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}{{ member.full_name }} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/members/" class="text-decoration-none">Adresskartei</a></li>
+<li class="breadcrumb-item active">{{ member.full_name }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">{{ member.full_name }}</h2>
+    <div class="d-flex gap-2">
+        <a href="/members/{{ member.id }}/edit" class="btn btn-primary">&#x270F; Bearbeiten</a>
+        <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#auswertungModal">
+            &#x1F4CA; Auswertung
+        </button>
+        <a href="/members/{{ member.id }}/card-pdf" class="btn btn-outline-secondary" target="_blank">&#x1F4C4; Ausweis PDF</a>
+        <a href="/members/{{ member.id }}/barcode" class="btn btn-outline-secondary" target="_blank">&#x1F4F7; Barcode</a>
+        <form method="POST" action="/members/{{ member.id }}/deactivate" class="d-inline">
+            <button type="submit" class="btn btn-outline-{% if member.is_active %}warning{% else %}success{% endif %}"
+                    onclick="return confirm('Status wirklich ändern?')">
+                {% if member.is_active %}Deaktivieren{% else %}Aktivieren{% endif %}
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left: Photo + Basic Info -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4">
+                {% if member.photo_path %}
+                <img src="/{{ member.photo_path }}" class="rounded-circle mb-3 border"
+                     style="width:120px;height:120px;object-fit:cover;" onerror="this.src='/static/img/no-photo.svg'">
+                {% else %}
+                <div class="bg-light rounded-circle d-inline-flex align-items-center justify-content-center mb-3 border"
+                     style="width:120px;height:120px;font-size:3rem;">&#x1F464;</div>
+                {% endif %}
+                <h4 class="fw-bold mb-1">{{ member.full_name }}</h4>
+                {% if member.firma %}<div class="text-muted">{{ member.firma }}</div>{% endif %}
+                <div class="mt-2">
+                    {% if member.is_active %}
+                    <span class="badge bg-success">Aktiv</span>
+                    {% else %}
+                    <span class="badge bg-secondary">Inaktiv</span>
+                    {% endif %}
+                    {% if member.is_kunde %}<span class="badge bg-primary">Kunde</span>{% endif %}
+                </div>
+            </div>
+            <div class="card-footer bg-white border-top-0">
+                <dl class="row mb-0 small">
+                    <dt class="col-5 text-muted">EDV-Nr</dt>
+                    <dd class="col-7 fw-semibold">{{ member.id }}</dd>
+                    <dt class="col-5 text-muted">Kundennummer</dt>
+                    <dd class="col-7 fw-semibold">{{ member.kundennummer or '—' }}</dd>
+                    <dt class="col-5 text-muted">Mitglied seit</dt>
+                    <dd class="col-7">{{ member.created_at.strftime('%d.%m.%Y') if member.created_at else '—' }}</dd>
+                    {% if member.geburtsdatum %}
+                    <dt class="col-5 text-muted">Geburtstag</dt>
+                    <dd class="col-7">
+                        {{ member.geburtsdatum.strftime('%d.%m.%Y') }}
+                        {% if member.geburtsdatum.month == today.month and member.geburtsdatum.day == today.day %}
+                        &#x1F382;
+                        {% endif %}
+                    </dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+
+        <!-- Open Balance -->
+        {% if open_amount > 0 %}
+        <div class="card border-danger shadow-sm mt-3">
+            <div class="card-body text-center">
+                <div class="text-danger fw-bold fs-5">CHF {{ "%.2f"|format(open_amount) }}</div>
+                <div class="text-muted small">Offener Betrag</div>
+                <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-sm btn-outline-danger mt-2">
+                    Rechnung erstellen
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Right: Details -->
+    <div class="col-md-8">
+        <!-- Contact Data -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold">&#x1F4DE; Kontaktdaten</div>
+            <div class="card-body">
+                <div class="row g-2 small">
+                    <div class="col-sm-6">
+                        <label class="text-muted d-block">Anrede</label>
+                        <span>{{ member.anrede or '—' }}</span>
+                    </div>
+                    <div class="col-12">
+                        <label class="text-muted d-block">Adresse</label>
+                        <span>
+                            {{ member.strasse or '' }} {{ member.hausnr or '' }}<br>
+                            {{ member.land or 'CH' }}-{{ member.plz or '' }} {{ member.ort or '' }}
+                        </span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="text-muted d-block">Tel. Privat</label>
+                        <span>{{ member.telefon_privat or '—' }}</span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="text-muted d-block">Tel. Geschäft</label>
+                        <span>{{ member.telefon_geschaeft or '—' }}</span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="text-muted d-block">Mobile</label>
+                        <span>{{ member.mobile or '—' }}</span>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="text-muted d-block">Email</label>
+                        {% if member.email %}
+                        <a href="mailto:{{ member.email }}">{{ member.email }}</a>
+                        {% else %}<span>—</span>{% endif %}
+                    </div>
+                    {% if member.notizen %}
+                    <div class="col-12">
+                        <label class="text-muted d-block">Notizen</label>
+                        <div class="bg-light rounded p-2">{{ member.notizen }}</div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Contracts -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">&#x1F4CB; Verträge</span>
+                <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-sm btn-primary">+ Neuer Vertrag</a>
+            </div>
+            <div class="card-body p-0">
+                {% if contracts %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Vertragsart</th>
+                                <th>Von</th>
+                                <th>Bis</th>
+                                <th>Status</th>
+                                <th>Time-Stop</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in contracts %}
+                            <tr>
+                                <td class="fw-semibold">{{ c.contract_type.name if c.contract_type else '—' }}</td>
+                                <td class="small">{{ c.start_date.strftime('%d.%m.%Y') }}</td>
+                                <td class="small">{{ c.end_date.strftime('%d.%m.%Y') if c.end_date else '∞' }}</td>
+                                <td>
+                                    {% if not c.is_active %}
+                                    <span class="badge bg-secondary">Beendet</span>
+                                    {% elif c.is_currently_paused %}
+                                    <span class="badge bg-warning text-dark">Pausiert</span>
+                                    {% elif c.is_valid %}
+                                    <span class="badge bg-success">Aktiv</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">Abgelaufen</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small text-muted">
+                                    {% if c.paused_from and c.paused_to %}
+                                    {{ c.paused_from.strftime('%d.%m.%Y') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    <a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F;</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-3 small">Noch keine Verträge</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Invoices -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">&#x1F4B0; Rechnungen</span>
+                <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-sm btn-outline-primary">+ Neue Rechnung</a>
+            </div>
+            <div class="card-body p-0">
+                {% if invoices %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Rechnungs-Nr</th>
+                                <th>Datum</th>
+                                <th>Total CHF</th>
+                                <th>Bezahlt CHF</th>
+                                <th>Offen CHF</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for inv in invoices %}
+                            <tr>
+                                <td><a href="/invoices/{{ inv.id }}" class="text-decoration-none fw-semibold">{{ inv.invoice_nr }}</a></td>
+                                <td class="small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
+                                <td>{{ "%.2f"|format(inv.total) }}</td>
+                                <td class="text-success">{{ "%.2f"|format(inv.paid_amount) }}</td>
+                                <td class="{% if inv.open_amount > 0 %}text-danger fw-bold{% endif %}">
+                                    {{ "%.2f"|format(inv.open_amount) }}
+                                </td>
+                                <td>
+                                    {% set s = inv.status %}
+                                    <span class="badge
+                                        {% if s == 'paid' %}bg-success
+                                        {% elif s == 'overdue' %}bg-danger
+                                        {% elif s == 'partial' %}bg-warning text-dark
+                                        {% elif s == 'sent' %}bg-info
+                                        {% else %}bg-secondary{% endif %}">
+                                        {% if s == 'paid' %}Bezahlt
+                                        {% elif s == 'overdue' %}Überfällig
+                                        {% elif s == 'partial' %}Teilzahlung
+                                        {% elif s == 'sent' %}Gesendet
+                                        {% elif s == 'draft' %}Entwurf
+                                        {% else %}{{ s }}{% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <a href="/invoices/{{ inv.id }}" class="btn btn-xs btn-outline-primary">&#x1F441;</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-3 small">Noch keine Rechnungen</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Auswertung Modal -->
+<div class="modal fade" id="auswertungModal" tabindex="-1" aria-labelledby="auswertungLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="auswertungLabel">&#x1F4CA; Trainingsauswertung erstellen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">
+                    Wählen Sie den Monat und das Jahr für die Auswertung von
+                    <strong>{{ member.full_name }}</strong>. Das PDF kann an die Versicherung
+                    oder den Arzt gesendet werden.
+                </p>
+                <div class="row g-3">
+                    <div class="col-7">
+                        <label for="auswertung-month" class="form-label fw-semibold">Monat</label>
+                        <select id="auswertung-month" class="form-select">
+                            <option value="1">Januar</option>
+                            <option value="2">Februar</option>
+                            <option value="3">März</option>
+                            <option value="4">April</option>
+                            <option value="5">Mai</option>
+                            <option value="6">Juni</option>
+                            <option value="7">Juli</option>
+                            <option value="8">August</option>
+                            <option value="9">September</option>
+                            <option value="10">Oktober</option>
+                            <option value="11">November</option>
+                            <option value="12">Dezember</option>
+                        </select>
+                    </div>
+                    <div class="col-5">
+                        <label for="auswertung-year" class="form-label fw-semibold">Jahr</label>
+                        <input type="number" id="auswertung-year" class="form-select"
+                               min="2020" max="2099">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                <button type="button" class="btn btn-success" id="auswertung-submit">
+                    &#x1F4C4; PDF erstellen &amp; öffnen
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const now = new Date();
+    const monthSel = document.getElementById('auswertung-month');
+    const yearInput = document.getElementById('auswertung-year');
+    monthSel.value = String(now.getMonth() + 1);
+    yearInput.value = now.getFullYear();
+
+    document.getElementById('auswertung-submit').addEventListener('click', function() {
+        const month = monthSel.value;
+        const year = yearInput.value;
+        if (!month || !year || year < 2020 || year > 2099) {
+            alert('Bitte einen gültigen Monat und ein gültiges Jahr eingeben.');
+            return;
+        }
+        const url = `/members/{{ member.id }}/auswertung-pdf?month=${month}&year=${year}`;
+        window.open(url, '_blank');
+        const modal = bootstrap.Modal.getInstance(document.getElementById('auswertungModal'));
+        if (modal) modal.hide();
+    });
+})();
+</script>
+{% endblock %}

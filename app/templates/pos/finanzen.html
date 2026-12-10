@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Finanzen & MwSt – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/pos/" class="text-decoration-none">Kasse</a></li>
+<li class="breadcrumb-item active">Finanzen & MwSt</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">&#x1F4CA; Finanzen & MwSt-Übersicht</h2>
+    <div class="d-flex gap-2 align-items-center">
+        <form method="GET" class="d-flex gap-2 align-items-center">
+            <select name="year" class="form-select form-select-sm" style="width:100px;">
+                {% for y in range(year-2, year+2) %}
+                <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+            <select name="quarter" class="form-select form-select-sm" style="width:120px;">
+                <option value="0" {% if quarter == 0 %}selected{% endif %}>Gesamtjahr</option>
+                <option value="1" {% if quarter == 1 %}selected{% endif %}>Q1 (Jan-Mrz)</option>
+                <option value="2" {% if quarter == 2 %}selected{% endif %}>Q2 (Apr-Jun)</option>
+                <option value="3" {% if quarter == 3 %}selected{% endif %}>Q3 (Jul-Sep)</option>
+                <option value="4" {% if quarter == 4 %}selected{% endif %}>Q4 (Okt-Dez)</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-primary">Anzeigen</button>
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-info small">
+    <strong>&#x1F3E6; Kanton Bern / Eidg. Steuerverwaltung ESTV</strong> –
+    Zeitraum: <strong>{{ period_label }}</strong> |
+    {{ transaction_count }} Kassenvorgänge
+</div>
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Umsatz Brutto</div>
+                <div class="fw-bold fs-4 text-primary">CHF {{ "%.2f"|format(grand_total) }}</div>
+                <div class="text-muted" style="font-size:0.7rem;">inkl. MwSt</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Umsatz Netto</div>
+                <div class="fw-bold fs-4">CHF {{ "%.2f"|format(total_netto) }}</div>
+                <div class="text-muted" style="font-size:0.7rem;">exkl. MwSt</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center bg-danger text-white">
+            <div class="card-body">
+                <div class="small opacity-75">MwSt-Schuld</div>
+                <div class="fw-bold fs-4">CHF {{ "%.2f"|format(total_mwst) }}</div>
+                <div class="opacity-75" style="font-size:0.7rem;">an ESTV abzuführen</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm text-center">
+            <div class="card-body">
+                <div class="text-muted small">Debitoren (Rechnungen)</div>
+                <div class="fw-bold fs-4">CHF {{ "%.2f"|format(inv_total) }}</div>
+                <div class="text-danger small">offen: CHF {{ "%.2f"|format(inv_open) }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- MwSt-Abrechnung -->
+    <div class="col-md-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">&#x1F4CB; MwSt-Abrechnung (effektive Methode)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Ziffer</th>
+                            <th>Beschreibung</th>
+                            <th class="text-end">Umsatz (Netto)</th>
+                            <th class="text-end">Steuer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="fw-semibold">200</td>
+                            <td>Gesamtumsatz</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(total_netto) }}</td>
+                            <td></td>
+                        </tr>
+                        <tr class="table-light">
+                            <td colspan="4" class="fw-semibold small text-muted">Steuerberechnung</td>
+                        </tr>
+                        <tr>
+                            <td>302</td>
+                            <td>Normalsatz 7.7%</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(mwst_7_7.netto) }}</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(mwst_7_7.mwst) }}</td>
+                        </tr>
+                        <tr>
+                            <td>312</td>
+                            <td>Reduzierter Satz 2.5%</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(mwst_2_5.netto) }}</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(mwst_2_5.mwst) }}</td>
+                        </tr>
+                        {% if mwst_0.netto > 0 %}
+                        <tr>
+                            <td>—</td>
+                            <td>Befreit (0%)</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(mwst_0.netto) }}</td>
+                            <td class="text-end">CHF 0.00</td>
+                        </tr>
+                        {% endif %}
+                        <tr class="table-warning fw-bold">
+                            <td>399</td>
+                            <td>Total geschuldete Steuer</td>
+                            <td></td>
+                            <td class="text-end text-danger fs-5">CHF {{ "%.2f"|format(total_mwst) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Kontenübersicht -->
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white fw-semibold">&#x1F4D2; Kontenübersicht (Schweizer KMU-Kontenplan)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <thead class="table-light">
+                        <tr><th>Konto</th><th>Bezeichnung</th><th class="text-end">Netto</th><th class="text-end">MwSt</th><th class="text-end">Brutto</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for acct, vals in account_totals.items() | sort %}
+                        <tr>
+                            <td class="fw-semibold">{{ acct }}</td>
+                            <td>{{ vals.label }}</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(vals.netto) }}</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(vals.mwst) }}</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(vals.brutto) }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted py-3">Keine Buchungen</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zahlungsarten + Debitoren -->
+    <div class="col-md-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white fw-semibold">Zahlungsarten (POS)</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <tbody>
+                        <tr>
+                            <td><span class="badge bg-success me-1">Bar</span> Bargeld</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(totals_pm.bar) }}</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-primary me-1">Karte</span> Debit-/Kreditkarte</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(totals_pm.karte) }}</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-warning text-dark me-1">Twint</span> Twint</td>
+                            <td class="text-end fw-bold">CHF {{ "%.2f"|format(totals_pm.twint) }}</td>
+                        </tr>
+                        <tr class="table-light">
+                            <td class="fw-bold">Total POS</td>
+                            <td class="text-end fw-bold text-primary">CHF {{ "%.2f"|format(grand_total) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-header bg-white fw-semibold">Debitoren (Rechnungswesen)</div>
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-7 text-muted">Rechnungstotal</dt>
+                    <dd class="col-5 text-end fw-bold">CHF {{ "%.2f"|format(inv_total) }}</dd>
+                    <dt class="col-7 text-muted">davon MwSt</dt>
+                    <dd class="col-5 text-end">CHF {{ "%.2f"|format(inv_mwst) }}</dd>
+                    <dt class="col-7 text-muted">Offene Forderungen</dt>
+                    <dd class="col-5 text-end text-danger fw-bold">CHF {{ "%.2f"|format(inv_open) }}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-3 bg-light">
+            <div class="card-body small">
+                <strong>&#x2139; Hinweis Kanton Bern</strong><br>
+                Die MwSt-Abrechnung erfolgt quartalsweise an die Eidg. Steuerverwaltung (ESTV).
+                Frist: 60 Tage nach Quartalsende.<br><br>
+                <strong>MwSt-Sätze ab 01.01.2024:</strong><br>
+                Normalsatz: 8.1% (hier noch 7.7% hinterlegt – bitte in den Artikeleinstellungen anpassen)<br>
+                Reduzierter Satz: 2.6%<br>
+                Sondersatz Beherbergung: 3.8%
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

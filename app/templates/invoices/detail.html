@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% block title %}Rechnung {{ invoice.invoice_nr }} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/invoices/" class="text-decoration-none">Rechnungen</a></li>
+<li class="breadcrumb-item active">{{ invoice.invoice_nr }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Rechnung {{ invoice.invoice_nr }}</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="/invoices/{{ invoice.id }}/pdf" class="btn btn-outline-secondary" target="_blank">&#x1F4C4; PDF</a>
+        {% if invoice.status == 'draft' %}
+        <form method="POST" action="/invoices/{{ invoice.id }}/send">
+            <button type="submit" class="btn btn-primary">&#x2709; Als gesendet markieren</button>
+        </form>
+        {% endif %}
+        {% if invoice.status not in ['paid', 'cancelled'] %}
+        <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#paymentModal">
+            &#x2714; Zahlung erfassen
+        </button>
+        <button class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#reminderModal">
+            &#x26A0; Mahnung
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Invoice Document -->
+    <div class="col-md-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <!-- Header -->
+                <div class="d-flex justify-content-between mb-4">
+                    <div>
+                        <div class="fw-bold fs-5 text-primary">BODYLINE</div>
+                        <div class="text-muted small">Fitness Center</div>
+                        <div class="small mt-1">
+                            Musterstrasse 1<br>
+                            8000 Zürich<br>
+                            Tel: +41 44 123 45 67<br>
+                            CHE-123.456.789 MWST
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <h3 class="fw-bold text-dark">RECHNUNG</h3>
+                        <div class="small">
+                            <strong>Nr:</strong> {{ invoice.invoice_nr }}<br>
+                            <strong>Datum:</strong> {{ invoice.date.strftime('%d.%m.%Y') }}<br>
+                            <strong>Fällig:</strong> {{ invoice.due_date.strftime('%d.%m.%Y') if invoice.due_date else '30 Tage netto' }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recipient -->
+                {% if invoice.member %}
+                <div class="mb-4 p-3 bg-light rounded">
+                    {% set m = invoice.member %}
+                    {% if m.firma %}<div class="fw-bold">{{ m.firma }}</div>{% endif %}
+                    <div>{{ m.anrede or '' }} {{ m.vorname or '' }} {{ m.nachname }}</div>
+                    {% if m.strasse %}<div>{{ m.strasse }} {{ m.hausnr or '' }}</div>{% endif %}
+                    {% if m.plz or m.ort %}<div>{{ m.land or 'CH' }}-{{ m.plz or '' }} {{ m.ort or '' }}</div>{% endif %}
+                </div>
+                {% endif %}
+
+                <!-- Items Table -->
+                <table class="table table-sm border mb-3">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Beschreibung</th>
+                            <th class="text-end">Menge</th>
+                            <th class="text-end">Einzelpreis</th>
+                            <th class="text-end">MwSt %</th>
+                            <th class="text-end">Total CHF</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in (invoice.items or []) %}
+                        <tr>
+                            <td>{{ item.get('description', '') }}</td>
+                            <td class="text-end">{{ item.get('quantity', 1) }}</td>
+                            <td class="text-end">{{ "%.2f"|format(item.get('unit_price', 0)) }}</td>
+                            <td class="text-end">{{ item.get('vat_rate', 7.7) }}%</td>
+                            <td class="text-end">
+                                {{ "%.2f"|format(item.get('quantity', 1) * item.get('unit_price', 0) * (1 + item.get('vat_rate', 7.7)/100)) }}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="5" class="text-center text-muted">Keine Positionen</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot class="table-light">
+                        <tr>
+                            <td colspan="4" class="text-end text-muted small">Subtotal:</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(invoice.subtotal) }}</td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end text-muted small">MwSt:</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(invoice.vat_amount) }}</td>
+                        </tr>
+                        <tr class="fw-bold">
+                            <td colspan="4" class="text-end">TOTAL CHF:</td>
+                            <td class="text-end fs-5">CHF {{ "%.2f"|format(invoice.total) }}</td>
+                        </tr>
+                        <tr class="text-success">
+                            <td colspan="4" class="text-end small">Bezahlt:</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(invoice.paid_amount) }}</td>
+                        </tr>
+                        <tr class="{% if invoice.open_amount > 0 %}text-danger fw-bold{% endif %}">
+                            <td colspan="4" class="text-end">Offen:</td>
+                            <td class="text-end">CHF {{ "%.2f"|format(invoice.open_amount) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                {% if invoice.notes %}
+                <div class="small text-muted"><em>{{ invoice.notes }}</em></div>
+                {% endif %}
+
+                <!-- ESR Payment Info -->
+                <div class="mt-4 p-3 border rounded bg-light">
+                    <div class="fw-semibold small mb-1">Zahlungsinformationen</div>
+                    <div class="small text-muted">
+                        IBAN: <strong>CH56 0483 5012 3456 7800 9</strong><br>
+                        Empfänger: Bodyline Fitness Center, 8000 Zürich<br>
+                        {% if invoice.payment_reference %}
+                        Referenz-Nr: <strong>{{ invoice.payment_reference }}</strong><br>
+                        {% endif %}
+                        Zahlbar innert 30 Tagen.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar: Status & History -->
+    <div class="col-md-4">
+        <!-- Status Card -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold">Status</div>
+            <div class="card-body text-center">
+                {% set s = invoice.status %}
+                <div class="fs-4 mb-1
+                    {% if s == 'paid' %}text-success
+                    {% elif s == 'overdue' %}text-danger
+                    {% elif s == 'partial' %}text-warning
+                    {% else %}text-secondary{% endif %}">
+                    {% if s == 'paid' %}&#x2705; Bezahlt
+                    {% elif s == 'overdue' %}&#x26A0; Überfällig
+                    {% elif s == 'partial' %}&#x1F4B3; Teilzahlung
+                    {% elif s == 'sent' %}&#x2709; Gesendet
+                    {% elif s == 'draft' %}&#x1F4DD; Entwurf
+                    {% else %}{{ s }}{% endif %}
+                </div>
+                {% if invoice.open_amount > 0 %}
+                <div class="text-danger fw-bold fs-5 mt-2">
+                    Offen: CHF {{ "%.2f"|format(invoice.open_amount) }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Payments -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold">Zahlungseingänge</div>
+            <div class="card-body p-0">
+                {% if invoice.payments %}
+                <div class="list-group list-group-flush">
+                    {% for p in invoice.payments %}
+                    <div class="list-group-item py-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="small text-muted">{{ p.date.strftime('%d.%m.%Y') }}</span>
+                            <span class="fw-semibold text-success">+CHF {{ "%.2f"|format(p.amount) }}</span>
+                        </div>
+                        {% if p.reference_nr %}<div class="small text-muted">Ref: {{ p.reference_nr }}</div>{% endif %}
+                        {% if p.notes %}<div class="small text-muted">{{ p.notes }}</div>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-3 small">Noch keine Zahlungen</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Reminders -->
+        {% if invoice.reminders %}
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white fw-semibold">Mahnungen</div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    {% for r in invoice.reminders %}
+                    <div class="list-group-item py-2">
+                        <div class="d-flex justify-content-between">
+                            <span class="badge bg-warning text-dark">Mahnstufe {{ r.level }}</span>
+                            <span class="small text-muted">{{ r.sent_date.strftime('%d.%m.%Y') }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Member Link -->
+        {% if invoice.member %}
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="fw-semibold small mb-1">Mitglied</div>
+                <a href="/members/{{ invoice.member_id }}" class="text-decoration-none">
+                    {{ invoice.member.full_name }}
+                </a>
+                <div class="small text-muted">EDV-Nr: {{ invoice.member_id }}</div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Payment Modal -->
+<div class="modal fade" id="paymentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Zahlung erfassen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="/invoices/{{ invoice.id }}/payment">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Betrag CHF <span class="text-danger">*</span></label>
+                        <input type="number" name="amount" class="form-control" step="0.05"
+                               value="{{ "%.2f"|format(invoice.open_amount) }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Datum <span class="text-danger">*</span></label>
+                        <input type="date" name="pay_date" class="form-control"
+                               value="{{ today.isoformat() }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Referenz-Nr (BESR)</label>
+                        <input type="text" name="reference_nr" class="form-control"
+                               placeholder="Optional">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Notizen</label>
+                        <input type="text" name="notes" class="form-control" placeholder="Optional">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                    <button type="submit" class="btn btn-success">Zahlung speichern</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Reminder Modal -->
+<div class="modal fade" id="reminderModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Mahnung erfassen</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="/invoices/{{ invoice.id }}/reminder">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Mahnstufe</label>
+                        <select name="level" class="form-select">
+                            {% set next_level = (invoice.reminders|length + 1) if invoice.reminders else 1 %}
+                            {% for i in range(1, 5) %}
+                            <option value="{{ i }}" {% if i == next_level %}selected{% endif %}>
+                                Stufe {{ i }}{% if i == 1 %} – Zahlungserinnerung{% elif i == 2 %} – 1. Mahnung{% elif i == 3 %} – 2. Mahnung{% else %} – Letzte Mahnung{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="alert alert-warning small">
+                        Die Mahnung wird als gesendet erfasst. Datum: {{ today.strftime('%d.%m.%Y') }}
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Abbrechen</button>
+                    <button type="submit" class="btn btn-warning">Mahnung erfassen</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

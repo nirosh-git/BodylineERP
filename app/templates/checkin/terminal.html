@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zutrittskontrolle – Bodyline</title>
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        body { background: #1a1a2e; color: #eee; }
+        .terminal-wrapper { min-height: 100vh; display: flex; flex-direction: column; }
+        .terminal-header { background: #16213e; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0f3460; }
+        .terminal-body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        .terminal-card { background: #16213e; border-radius: 16px; padding: 40px; max-width: 700px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+        .scan-input { background: #0f3460; border: 2px solid #e94560; color: white; font-size: 1.4rem; padding: 16px 20px; border-radius: 10px; text-align: center; letter-spacing: 2px; }
+        .scan-input:focus { background: #0f3460; border-color: #e94560; color: white; box-shadow: 0 0 0 3px rgba(233,69,96,0.3); outline: none; }
+        .scan-input::placeholder { color: #888; font-size: 1rem; letter-spacing: normal; }
+        .result-box { border-radius: 12px; padding: 24px; text-align: center; transition: all 0.3s ease; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .result-green { background: linear-gradient(135deg, #0d6efd22, #198754); border: 2px solid #198754; }
+        .result-red { background: linear-gradient(135deg, #dc354522, #dc3545); border: 2px solid #dc3545; }
+        .result-idle { background: #0f3460; border: 2px solid #1e4080; }
+        .result-photo { width: 100px; height: 100px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,0.3); }
+        .result-photo-placeholder { width: 100px; height: 100px; border-radius: 50%; background: #1a1a2e; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; border: 3px solid rgba(255,255,255,0.2); }
+        .traffic-light { font-size: 4rem; }
+        .clock { font-size: 1.8rem; font-weight: bold; color: #e94560; font-variant-numeric: tabular-nums; }
+        .present-badge { background: #198754; padding: 4px 12px; border-radius: 20px; font-size: 0.85rem; }
+        .pulse-green { animation: pulseGreen 1s ease-in-out 3; }
+        .pulse-red { animation: pulseRed 1s ease-in-out 3; }
+        @keyframes pulseGreen {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.7); }
+            50% { box-shadow: 0 0 0 20px rgba(25, 135, 84, 0); }
+        }
+        @keyframes pulseRed {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+            50% { box-shadow: 0 0 0 20px rgba(220, 53, 69, 0); }
+        }
+        .birthday-banner { background: linear-gradient(135deg, #ffd700, #ff8c00); color: #000; border-radius: 8px; padding: 8px 16px; font-weight: bold; animation: bounce 0.5s ease-in-out 5; }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        /* Present members grid */
+        .present-section { width: 100%; max-width: 900px; margin-top: 28px; }
+        .present-grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+        .present-member-card { background: #16213e; border-radius: 12px; padding: 14px 18px; display: flex; flex-direction: column; align-items: center; min-width: 110px; max-width: 130px; border: 1px solid #0f3460; }
+        .present-member-photo { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #0f3460; margin-bottom: 8px; }
+        .present-member-photo-placeholder { width: 60px; height: 60px; border-radius: 50%; background: #0f3460; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: 8px; }
+        .present-member-name { font-size: 0.78rem; text-align: center; color: #eee; font-weight: 600; line-height: 1.2; }
+        .present-member-duration { font-size: 0.7rem; color: #aaa; margin-top: 4px; }
+    </style>
+</head>
+<body>
+<div class="terminal-wrapper">
+    <!-- Header -->
+    <div class="terminal-header">
+        <div class="d-flex align-items-center gap-3">
+            <div class="fw-bold fs-4 text-white">&#x1F3CB; BODYLINE</div>
+            <div class="text-white-50 small">Zutrittskontrolle</div>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <div class="present-badge" id="present-indicator">
+                &#x1F7E2; <span id="present-count">{{ present_count }}</span> anwesend
+            </div>
+            <div class="clock" id="clock">--:--</div>
+            {% if current_user %}
+            <a href="/dashboard" class="btn btn-sm btn-outline-light">Dashboard</a>
+            {% else %}
+            <a href="/auth/login" class="btn btn-sm btn-outline-light">Anmelden</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Body -->
+    <div class="terminal-body">
+        <div class="terminal-card">
+            <div class="text-center mb-4">
+                <h4 class="text-white-50 fw-normal">Ausweis / QR-Code scannen</h4>
+            </div>
+
+            <!-- Barcode Input -->
+            <div class="mb-4">
+                <input type="text" id="barcode-input" class="form-control scan-input"
+                       placeholder="Ausweis scannen oder Kundennummer eingeben..."
+                       autocomplete="off" autofocus>
+            </div>
+
+            <!-- Result Box -->
+            <div id="result-box" class="result-box result-idle">
+                <div class="traffic-light mb-2">&#x1F7E1;</div>
+                <div class="text-white-50">Warte auf Scan...</div>
+            </div>
+        </div>
+
+        <!-- Present Members Grid -->
+        <div class="present-section">
+            <div class="text-white-50 small mb-3 text-center">Aktuell anwesend</div>
+            <div class="present-grid" id="present-grid">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/bootstrap.bundle.min.js"></script>
+<script>
+// Clock
+function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = String(now.getSeconds()).padStart(2, '0');
+    document.getElementById('clock').textContent = `${h}:${m}:${s}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// Auto-focus barcode input on click anywhere
+document.addEventListener('click', function(e) {
+    document.getElementById('barcode-input').focus();
+});
+
+// Initial focus
+document.getElementById('barcode-input').focus();
+
+// Barcode scan handler
+const barcodeInput = document.getElementById('barcode-input');
+let scanTimeout = null;
+
+barcodeInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+        const code = this.value.trim();
+        if (code) {
+            processScan(code);
+        }
+    }
+});
+
+// Auto-submit after fast scan (barcode scanners type fast)
+barcodeInput.addEventListener('input', function() {
+    clearTimeout(scanTimeout);
+    scanTimeout = setTimeout(() => {
+        const code = this.value.trim();
+        if (code.length >= 3) {
+            processScan(code);
+        }
+    }, 300);
+});
+
+function processScan(code) {
+    barcodeInput.value = '';
+    const formData = new FormData();
+    formData.append('barcode', code);
+
+    fetch('/checkin/scan', { method: 'POST', body: formData })
+        .then(r => r.json())
+        .then(data => showResult(data))
+        .catch(err => showError('Verbindungsfehler'));
+}
+
+function showResult(data) {
+    const box = document.getElementById('result-box');
+    box.className = 'result-box';
+
+    let html = '';
+
+    if (data.status === 'green') {
+        box.classList.add('result-green', 'pulse-green');
+        html = `
+            <div class="traffic-light mb-2">&#x1F7E2;</div>
+            ${data.photo_url ? `<img src="${data.photo_url}" class="result-photo mb-3" onerror="this.style.display='none'">` : '<div class="result-photo-placeholder mb-3">&#x1F464;</div>'}
+            <h3 class="text-white fw-bold mb-1">${data.member_name}</h3>
+            <div class="fs-5 text-success fw-bold mb-2">Bitte eintreten</div>
+            ${data.action === 'checkout' ? '<div class="badge bg-secondary mb-2">Ausgecheckt</div>' : '<div class="badge bg-success mb-2">Eingecheckt</div>'}
+            ${data.messages.map(m => `<div class="badge bg-success-subtle text-success mt-1">${m}</div>`).join('')}
+            ${data.warnings.map(w => `<div class="birthday-banner mt-2">&#x1F382; ${w}</div>`).join('')}
+        `;
+    } else if (data.status === 'red') {
+        box.classList.add('result-red', 'pulse-red');
+        html = `
+            <div class="traffic-light mb-2">&#x1F534;</div>
+            ${data.photo_url ? `<img src="${data.photo_url}" class="result-photo mb-3" onerror="this.style.display='none'">` : '<div class="result-photo-placeholder mb-3">&#x1F464;</div>'}
+            <h3 class="text-white fw-bold mb-1">${data.member_name || 'Unbekannt'}</h3>
+            <div class="fs-5 text-danger fw-bold mb-2">Bitte wenden Sie sich an einen Mitarbeiter</div>
+            ${data.messages.filter(m => m !== 'Bitte wenden Sie sich an einen Mitarbeiter').map(m => `<div class="badge bg-danger-subtle text-danger mt-1">${m}</div>`).join('')}
+            ${data.open_amount > 0 ? `<div class="mt-2 text-warning">Offener Betrag: CHF ${data.open_amount.toFixed(2)}</div>` : ''}
+        `;
+    } else {
+        box.classList.add('result-idle');
+        html = `<div class="traffic-light mb-2">&#x1F534;</div><div class="text-danger">${data.message || 'Fehler'}</div>`;
+    }
+
+    box.innerHTML = html;
+
+    // Update present count and grid
+    refreshPresent();
+
+    // Reset after 5 seconds
+    setTimeout(resetResult, 5000);
+    barcodeInput.focus();
+}
+
+function showError(msg) {
+    const box = document.getElementById('result-box');
+    box.className = 'result-box result-red';
+    box.innerHTML = `<div class="traffic-light mb-2">&#x26A0;</div><div class="text-warning">${msg}</div>`;
+    setTimeout(resetResult, 3000);
+}
+
+function resetResult() {
+    const box = document.getElementById('result-box');
+    box.className = 'result-box result-idle';
+    box.innerHTML = `<div class="traffic-light mb-2">&#x1F7E1;</div><div class="text-white-50">Warte auf Scan...</div>`;
+    barcodeInput.focus();
+}
+
+// Present members grid
+function refreshPresent() {
+    fetch('/checkin/present-count').then(r => r.json()).then(d => {
+        document.getElementById('present-count').textContent = d.count;
+    }).catch(() => {});
+
+    fetch('/checkin/present-list-api').then(r => r.json()).then(members => {
+        const grid = document.getElementById('present-grid');
+        if (members.length === 0) {
+            grid.innerHTML = '<div class="text-white-50 small">Niemand anwesend</div>';
+            return;
+        }
+        grid.innerHTML = members.map(m => `
+            <div class="present-member-card">
+                ${m.photo_url
+                    ? `<img src="${m.photo_url}" class="present-member-photo" onerror="this.style.display='none'">`
+                    : '<div class="present-member-photo-placeholder">&#x1F464;</div>'
+                }
+                <div class="present-member-name">${m.name}</div>
+                <div class="present-member-duration">${m.duration}</div>
+            </div>
+        `).join('');
+    }).catch(() => {});
+}
+
+// Initial load + refresh every 30 seconds
+refreshPresent();
+setInterval(refreshPresent, 30000);
+</script>
+</body>
+</html>

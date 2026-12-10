@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+{% block title %}{% if member %}{{ member.full_name }} bearbeiten{% else %}Neues Mitglied{% endif %} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/members/" class="text-decoration-none">Adresskartei</a></li>
+{% if member %}
+<li class="breadcrumb-item"><a href="/members/{{ member.id }}" class="text-decoration-none">{{ member.full_name }}</a></li>
+<li class="breadcrumb-item active">Bearbeiten</li>
+{% else %}
+<li class="breadcrumb-item active">Neues Mitglied</li>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">
+        {% if member %}Mitglied bearbeiten{% else %}Neues Mitglied anlegen{% endif %}
+    </h2>
+    {% if member %}
+    <a href="/members/{{ member.id }}" class="btn btn-outline-secondary">Abbrechen</a>
+    {% else %}
+    <a href="/members/" class="btn btn-outline-secondary">Abbrechen</a>
+    {% endif %}
+</div>
+
+{% if errors %}
+<div class="alert alert-danger">
+    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form method="POST" action="{% if member %}/members/{{ member.id }}/edit{% else %}/members/new{% endif %}"
+      enctype="multipart/form-data" id="member-form">
+
+    <div class="row g-4">
+        <!-- Left: Photo -->
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Foto</div>
+                <div class="card-body text-center">
+                    <div id="photo-preview" class="mb-3">
+                        {% if member and member.photo_path %}
+                        <img id="current-photo" src="/{{ member.photo_path }}"
+                             class="rounded img-fluid" style="max-height:180px;object-fit:cover;"
+                             onerror="this.src='/static/img/no-photo.svg'">
+                        {% else %}
+                        <div class="bg-light rounded d-flex align-items-center justify-content-center text-muted"
+                             style="height:150px;font-size:3rem;">&#x1F464;</div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Webcam capture -->
+                    <div id="webcam-area" class="d-none">
+                        <video id="webcam-video" class="rounded mb-2 w-100" autoplay playsinline
+                               style="max-height:150px;"></video>
+                        <div class="d-flex gap-2 justify-content-center">
+                            <button type="button" class="btn btn-sm btn-success" id="capture-btn">
+                                &#x1F4F7; Aufnehmen
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="cancel-webcam-btn">
+                                Abbrechen
+                            </button>
+                        </div>
+                        <canvas id="capture-canvas" class="d-none"></canvas>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="start-webcam-btn">
+                            &#x1F4F7; Webcam
+                        </button>
+                        <label class="btn btn-sm btn-outline-secondary mb-0">
+                            &#x1F4C2; Datei wählen
+                            <input type="file" accept="image/*" id="file-photo" class="d-none">
+                        </label>
+                    </div>
+
+                    <input type="hidden" name="photo_data" id="photo-data">
+                </div>
+            </div>
+
+            <!-- Kundennummer & Rolle -->
+            <div class="card border-0 shadow-sm mt-3">
+                <div class="card-header bg-white fw-semibold">Kundennummer &amp; Rolle</div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kundennummer</label>
+                        <input type="text" name="kundennummer" class="form-control form-control-sm"
+                               value="{{ member.kundennummer or '' if member else '' }}"
+                               placeholder="Wird automatisch vergeben"
+                               maxlength="10">
+                        <div class="form-text">5-stellig, z.B. 10001</div>
+                    </div>
+                    <div class="fw-semibold small mb-2">Rollen</div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="is_kunde" id="is_kunde"
+                               {% if not member or member.is_kunde %}checked{% endif %}>
+                        <label class="form-check-label small" for="is_kunde">Kunde</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Form Fields -->
+        <div class="col-md-9">
+            <!-- Personal Data -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white fw-semibold">Persönliche Daten</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Anrede</label>
+                            <select name="anrede" class="form-select form-select-sm">
+                                <option value="">—</option>
+                                {% for opt in ['Herr', 'Frau', 'Firma', 'Dr.', 'Prof.'] %}
+                                <option value="{{ opt }}" {% if member and member.anrede == opt %}selected{% endif %}>{{ opt }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Vorname</label>
+                            <input type="text" name="vorname" class="form-control form-control-sm"
+                                   value="{{ member.vorname or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Nachname <span class="text-danger">*</span></label>
+                            <input type="text" name="nachname" class="form-control form-control-sm"
+                                   value="{{ member.nachname or '' if member else '' }}" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Firma</label>
+                            <input type="text" name="firma" class="form-control form-control-sm"
+                                   value="{{ member.firma or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Zusatz</label>
+                            <input type="text" name="zusatz" class="form-control form-control-sm"
+                                   value="{{ member.zusatz or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Geburtsdatum</label>
+                            <input type="date" name="geburtsdatum" class="form-control form-control-sm"
+                                   value="{{ member.geburtsdatum.isoformat() if member and member.geburtsdatum else '' }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Address -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white fw-semibold">Adresse</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Strasse</label>
+                            <input type="text" name="strasse" class="form-control form-control-sm"
+                                   value="{{ member.strasse or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Hausnummer</label>
+                            <input type="text" name="hausnr" class="form-control form-control-sm"
+                                   value="{{ member.hausnr or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Land</label>
+                            <input type="text" name="land" class="form-control form-control-sm"
+                                   value="{{ member.land or 'CH' if member else 'CH' }}" maxlength="5">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">PLZ</label>
+                            <input type="text" name="plz" class="form-control form-control-sm"
+                                   value="{{ member.plz or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold">Ort</label>
+                            <input type="text" name="ort" class="form-control form-control-sm"
+                                   value="{{ member.ort or '' if member else '' }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contact -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white fw-semibold">Kontakt</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Tel. Privat</label>
+                            <input type="tel" name="telefon_privat" class="form-control form-control-sm"
+                                   value="{{ member.telefon_privat or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Tel. Geschäft</label>
+                            <input type="tel" name="telefon_geschaeft" class="form-control form-control-sm"
+                                   value="{{ member.telefon_geschaeft or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Mobile</label>
+                            <input type="tel" name="mobile" class="form-control form-control-sm"
+                                   value="{{ member.mobile or '' if member else '' }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control form-control-sm"
+                                   value="{{ member.email or '' if member else '' }}">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Notes -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white fw-semibold">Notizen</div>
+                <div class="card-body">
+                    <textarea name="notizen" class="form-control" rows="3"
+                              placeholder="Interne Notizen...">{{ member.notizen or '' if member else '' }}</textarea>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <div class="d-flex gap-2 justify-content-end">
+                {% if member %}
+                <a href="/members/{{ member.id }}" class="btn btn-outline-secondary">Abbrechen</a>
+                {% else %}
+                <a href="/members/" class="btn btn-outline-secondary">Abbrechen</a>
+                {% endif %}
+                <button type="submit" class="btn btn-primary px-5">
+                    {% if member %}Speichern{% else %}Mitglied anlegen{% endif %}
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Webcam photo capture
+const startBtn = document.getElementById('start-webcam-btn');
+const cancelBtn = document.getElementById('cancel-webcam-btn');
+const captureBtn = document.getElementById('capture-btn');
+const webcamArea = document.getElementById('webcam-area');
+const video = document.getElementById('webcam-video');
+const canvas = document.getElementById('capture-canvas');
+const photoData = document.getElementById('photo-data');
+const photoPreview = document.getElementById('photo-preview');
+let stream = null;
+
+startBtn.addEventListener('click', async function() {
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } });
+        video.srcObject = stream;
+        webcamArea.classList.remove('d-none');
+        startBtn.classList.add('d-none');
+    } catch(e) {
+        alert('Webcam nicht verfügbar: ' + e.message);
+    }
+});
+
+cancelBtn.addEventListener('click', function() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    webcamArea.classList.add('d-none');
+    startBtn.classList.remove('d-none');
+});
+
+captureBtn.addEventListener('click', function() {
+    canvas.width = video.videoWidth || 320;
+    canvas.height = video.videoHeight || 240;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    photoData.value = dataUrl;
+
+    // Show preview
+    photoPreview.innerHTML = `<img src="${dataUrl}" class="rounded img-fluid" style="max-height:180px;object-fit:cover;">`;
+
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    webcamArea.classList.add('d-none');
+    startBtn.classList.remove('d-none');
+});
+
+// File upload preview
+document.getElementById('file-photo').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        const dataUrl = ev.target.result;
+        photoData.value = dataUrl;
+        photoPreview.innerHTML = `<img src="${dataUrl}" class="rounded img-fluid" style="max-height:180px;object-fit:cover;">`;
+    };
+    reader.readAsDataURL(file);
+});
+</script>
+{% endblock %}

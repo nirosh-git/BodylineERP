@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Adresskartei – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item active">Adresskartei</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Adresskartei</h2>
+    <a href="/members/new" class="btn btn-primary">
+        <span>&#x2795;</span> Neues Mitglied
+    </a>
+</div>
+
+<!-- Search -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body py-2">
+        <form method="GET" class="d-flex gap-2">
+            <input type="text" name="search" class="form-control"
+                   placeholder="Suche nach Name, Nummer, Adresse, Telefon, Email..."
+                   value="{{ search }}" autofocus>
+            <button type="submit" class="btn btn-primary px-4">Suchen</button>
+            {% if search %}
+            <a href="/members/" class="btn btn-outline-secondary">Zurücksetzen</a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<!-- Results -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">
+            {% if search %}
+            Ergebnisse für „{{ search }}" — {{ total }} Treffer
+            {% else %}
+            {{ total }} Mitglieder total
+            {% endif %}
+        </span>
+        <div class="d-flex gap-2">
+            <a href="/reports/export-excel?report_type=members" class="btn btn-sm btn-outline-success">
+                &#x1F4E5; Excel Export
+            </a>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Foto</th>
+                        <th>EDV-Nr</th>
+                        <th>Kundennummer</th>
+                        <th>Name</th>
+                        <th>PLZ / Ort</th>
+                        <th>Telefon / Mobile</th>
+                        <th>Email</th>
+                        <th>Rollen</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in members %}
+                    <tr>
+                        <td>
+                            {% if m.photo_path %}
+                            <img src="/{{ m.photo_path }}" class="rounded-circle" width="36" height="36"
+                                 style="object-fit:cover;" onerror="this.src='/static/img/no-photo.svg'">
+                            {% else %}
+                            <div class="bg-light rounded-circle d-flex align-items-center justify-content-center text-muted"
+                                 style="width:36px;height:36px;">&#x1F464;</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-muted small">{{ m.id }}</td>
+                        <td class="small">{{ m.kundennummer or '—' }}</td>
+                        <td>
+                            <a href="/members/{{ m.id }}" class="fw-semibold text-decoration-none text-dark">
+                                {{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %}
+                            </a>
+                            {% if m.firma %}<div class="text-muted small">{{ m.firma }}</div>{% endif %}
+                        </td>
+                        <td class="small text-muted">{{ m.plz or '' }} {{ m.ort or '' }}</td>
+                        <td class="small text-muted">
+                            {{ m.telefon_privat or m.mobile or '—' }}
+                        </td>
+                        <td class="small text-muted">{{ m.email or '—' }}</td>
+                        <td>
+                            {% if m.is_kunde %}<span class="badge bg-primary-subtle text-primary">Kunde</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if m.is_active %}
+                            <span class="badge bg-success">Aktiv</span>
+                            {% else %}
+                            <span class="badge bg-secondary">Inaktiv</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1">
+                                <a href="/members/{{ m.id }}" class="btn btn-xs btn-outline-primary" title="Details">&#x1F441;</a>
+                                <a href="/members/{{ m.id }}/edit" class="btn btn-xs btn-outline-secondary" title="Bearbeiten">&#x270F;</a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-5">
+                            {% if search %}
+                            Keine Mitglieder gefunden für „{{ search }}"
+                            {% else %}
+                            Noch keine Mitglieder erfasst.
+                            <a href="/members/new">Erstes Mitglied anlegen</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Pagination -->
+    {% if pages > 1 %}
+    <div class="card-footer bg-white">
+        <nav>
+            <ul class="pagination pagination-sm mb-0 justify-content-center">
+                {% for p in range(1, pages + 1) %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                    <a class="page-link" href="?search={{ search }}&page={{ p }}">{{ p }}</a>
+                </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

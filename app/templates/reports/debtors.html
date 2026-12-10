@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Debitorenkontrolle – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Debitorenkontrolle</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Debitorenkontrolle</h2>
+    <div class="d-flex gap-2">
+        <a href="/reports/export-excel?report_type=debtors" class="btn btn-outline-success">&#x1F4E5; Excel</a>
+    </div>
+</div>
+
+<!-- Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card border-danger shadow-sm">
+            <div class="card-body text-center">
+                <div class="fs-2 fw-bold text-danger">CHF {{ "%.2f"|format(total_open) }}</div>
+                <div class="text-muted">Total offene Beträge</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center">
+                <div class="fs-2 fw-bold">{{ debtors|length }}</div>
+                <div class="text-muted">Debitoren</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center">
+                <div class="fs-2 fw-bold text-warning">
+                    {{ debtors|selectattr('invoices')|list|length }}
+                </div>
+                <div class="text-muted">Mit offenen Rechnungen</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if debtors %}
+{% for d in debtors %}
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div>
+            <a href="/members/{{ d.member.id }}" class="fw-bold text-decoration-none fs-6">
+                {{ d.member.full_name }}
+            </a>
+            <span class="text-muted small ms-2">EDV-{{ d.member.id }}</span>
+            {% if d.member.mobile %}<span class="text-muted small ms-2">&#x1F4F1; {{ d.member.mobile }}</span>{% endif %}
+            {% if d.member.email %}<span class="text-muted small ms-2">&#x2709; {{ d.member.email }}</span>{% endif %}
+        </div>
+        <div class="text-danger fw-bold fs-5">CHF {{ "%.2f"|format(d.total_open) }}</div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Rechnungs-Nr</th>
+                    <th>Datum</th>
+                    <th>Fällig</th>
+                    <th class="text-end">Total CHF</th>
+                    <th class="text-end">Bezahlt CHF</th>
+                    <th class="text-end">Offen CHF</th>
+                    <th>Status</th>
+                    <th>Mahnungen</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inv in d.invoices %}
+                <tr>
+                    <td><a href="/invoices/{{ inv.id }}" class="text-decoration-none fw-semibold">{{ inv.invoice_nr }}</a></td>
+                    <td class="small">{{ inv.date.strftime('%d.%m.%Y') }}</td>
+                    <td class="small">
+                        {% if inv.due_date %}
+                        <span class="{% if inv.due_date < today %}text-danger{% endif %}">
+                            {{ inv.due_date.strftime('%d.%m.%Y') }}
+                        </span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="text-end">{{ "%.2f"|format(inv.total) }}</td>
+                    <td class="text-end text-success">{{ "%.2f"|format(inv.paid_amount) }}</td>
+                    <td class="text-end text-danger fw-bold">{{ "%.2f"|format(inv.open_amount) }}</td>
+                    <td>
+                        {% set s = inv.status %}
+                        <span class="badge {% if s == 'overdue' %}bg-danger{% elif s == 'partial' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                            {% if s == 'overdue' %}Überfällig{% elif s == 'partial' %}Teilzahlung{% else %}Gesendet{% endif %}
+                        </span>
+                    </td>
+                    <td class="small">
+                        {% if inv.reminders %}
+                        <span class="badge bg-warning text-dark">Stufe {{ inv.reminders[-1].level }}</span>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex gap-1">
+                            <a href="/invoices/{{ inv.id }}" class="btn btn-xs btn-outline-primary">Details</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="card border-0 shadow-sm">
+    <div class="card-body text-center py-5 text-muted">
+        <div style="font-size:3rem;">&#x1F4B0;</div>
+        <h5 class="mt-2">Keine offenen Beträge</h5>
+        <p>Alle Rechnungen sind bezahlt.</p>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

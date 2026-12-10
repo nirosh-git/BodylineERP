@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Statistiken – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Statistiken</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Auswertungen & Statistiken</h2>
+    <form method="GET" class="d-flex gap-2 align-items-center">
+        <select name="month" class="form-select form-select-sm" style="width:auto;">
+            {% for m in range(1,13) %}
+            <option value="{{ m }}" {% if m == month %}selected{% endif %}>
+                {% set months = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] %}
+                {{ months[m-1] }}
+            </option>
+            {% endfor %}
+        </select>
+        <select name="year" class="form-select form-select-sm" style="width:auto;">
+            {% for y in range(year-2, year+2) %}
+            <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary">Anzeigen</button>
+    </form>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4">
+                <div class="fs-2 fw-bold text-primary">{{ total_members }}</div>
+                <div class="text-muted small">Aktive Mitglieder</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4">
+                <div class="fs-2 fw-bold text-success">{{ checkins_month }}</div>
+                <div class="text-muted small">Check-ins im Monat</div>
+                <div class="text-muted" style="font-size:0.75rem;">Ø {{ avg_daily }}/Tag</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4">
+                <div class="fs-2 fw-bold text-info">CHF {{ "%.0f"|format(revenue_month) }}</div>
+                <div class="text-muted small">Einnahmen im Monat</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4">
+                <div class="fs-2 fw-bold text-danger">{{ open_invoices }}</div>
+                <div class="text-muted small">Offene Rechnungen</div>
+                <div class="text-danger" style="font-size:0.75rem;">CHF {{ "%.2f"|format(open_amount_total) }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold">Besucherfrequenz – letzte 30 Tage</div>
+    <div class="card-body">
+        <canvas id="frequencyChart" height="80"></canvas>
+    </div>
+</div>
+
+<!-- Expiring Contracts -->
+{% if expiring %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white fw-semibold d-flex justify-content-between">
+        <span>&#x26A0; Ablaufende Verträge (nächste 30 Tage)</span>
+        <a href="/reports/export-excel?report_type=members" class="btn btn-sm btn-outline-success">Excel Export</a>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                    <tr><th>Mitglied</th><th>Vertragsart</th><th>Ablauf</th><th>Tage</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for c in expiring %}
+                    {% set days_left = (c.end_date - today).days %}
+                    <tr>
+                        <td><a href="/members/{{ c.member_id }}" class="fw-semibold text-decoration-none">{{ c.member.full_name }}</a></td>
+                        <td>{{ c.contract_type.name if c.contract_type else '—' }}</td>
+                        <td>{{ c.end_date.strftime('%d.%m.%Y') }}</td>
+                        <td>
+                            <span class="badge {% if days_left <= 7 %}bg-danger{% elif days_left <= 14 %}bg-warning text-dark{% else %}bg-info{% endif %}">
+                                {{ days_left }} Tage
+                            </span>
+                        </td>
+                        <td><a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-primary">Verlängern</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Export Section -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white fw-semibold">Exporte</div>
+    <div class="card-body">
+        <div class="row g-2">
+            <div class="col-auto">
+                <a href="/reports/export-excel?report_type=members" class="btn btn-outline-success">
+                    &#x1F4E5; Mitglieder Excel
+                </a>
+            </div>
+            <div class="col-auto">
+                <a href="/reports/export-excel?report_type=invoices" class="btn btn-outline-success">
+                    &#x1F4E5; Rechnungen Excel
+                </a>
+            </div>
+            <div class="col-auto">
+                <a href="/reports/export-excel?report_type=debtors" class="btn btn-outline-warning">
+                    &#x1F4E5; Debitoren Excel
+                </a>
+            </div>
+            <div class="col-auto">
+                <a href="/reports/presence-list?date_from={{ today.isoformat() }}&date_to={{ today.isoformat() }}"
+                   class="btn btn-outline-info">
+                    &#x1F4CB; Präsenzliste
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const chartData = {{ chart_data | tojson }};
+const labels = chartData.map(d => d.date.slice(5)); // MM-DD
+const values = chartData.map(d => d.count);
+
+const ctx = document.getElementById('frequencyChart').getContext('2d');
+
+// Simple canvas chart without external libraries
+const canvas = document.getElementById('frequencyChart');
+canvas.height = 120;
+const width = canvas.offsetWidth || 800;
+canvas.width = width;
+
+const max = Math.max(...values, 1);
+const barWidth = (width - 40) / values.length;
+const chartHeight = 100;
+const offsetY = 10;
+const offsetX = 30;
+
+ctx.clearRect(0, 0, width, canvas.height);
+
+// Draw bars
+values.forEach((v, i) => {
+    const barH = (v / max) * chartHeight;
+    const x = offsetX + i * barWidth;
+    const y = offsetY + chartHeight - barH;
+
+    // Color today's bar differently
+    const isToday = chartData[i].date === new Date().toISOString().split('T')[0];
+    ctx.fillStyle = isToday ? '#e74c3c' : '#3498db';
+    ctx.fillRect(x + 2, y, barWidth - 4, barH);
+
+    // Value label on tall bars
+    if (v > 0 && barH > 15) {
+        ctx.fillStyle = '#fff';
+        ctx.font = '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(v, x + barWidth/2, y + 12);
+    }
+});
+
+// X-axis labels (every 5 days)
+ctx.fillStyle = '#666';
+ctx.font = '9px sans-serif';
+ctx.textAlign = 'center';
+labels.forEach((label, i) => {
+    if (i % 5 === 0) {
+        ctx.fillText(label, offsetX + i * barWidth + barWidth/2, offsetY + chartHeight + 14);
+    }
+});
+
+// Y-axis
+ctx.fillStyle = '#999';
+ctx.font = '9px sans-serif';
+ctx.textAlign = 'right';
+ctx.fillText(max, offsetX - 4, offsetY + 9);
+ctx.fillText(0, offsetX - 4, offsetY + chartHeight);
+</script>
+{% endblock %}

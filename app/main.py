@@ -1,0 +1,189 @@
+from fastapi import FastAPI, Request, Depends
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from app.templates_config import get_templates
+from sqlalchemy.orm import Session
+import asyncio
+from contextlib import asynccontextmanager
+from datetime import datetime, date
+import os
+import sys
+
+from app.database import engine, Base, get_db
+from app.models import *  # noqa: F401 - import all models for table creation
+from app.auth import get_current_user_optional
+from app.routers import auth, members, contracts, articles, checkin, invoices, reports, system, pos
+
+
+def _get_base_dir():
+    if getattr(sys, 'frozen', False):
+        return sys._MEIPASS
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _get_user_dir():
+    """Verzeichnis neben der EXE fuer Benutzerdaten."""
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+BASE_DIR = _get_base_dir()
+USER_DIR = _get_user_dir()
+
+
+async def auto_checkout_loop():
+    """Background task: auto-checkout members after 60 minutes"""
+    while True:
+        await asyncio.sleep(60)
+        try:
+            from app.database import SessionLocal
+            from app.routers.checkin import auto_checkout_job
+            db = SessionLocal()
+            try:
+                count = auto_checkout_job(db)
+            finally:
+                db.close()
+        except Exception as e:
+            print(f"Auto-checkout error: {e}")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create all tables
+    Base.metadata.create_all(bind=engine)
+
+    # Create default admin user if not exists
+    from app.database import SessionLocal
+    from app.models.user import User
+    from app.auth import hash_password
+
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.username == "admin").first()
+        if not admin:
+            admin = User(
+                username="admin",
+                password_hash=hash_password("admin123"),
+                role=2,
+                full_name="Administrator",
+            )
+            db.add(admin)
+
+        empfang = db.query(User).filter(User.username == "empfang").first()
+        if not empfang:
+            empfang = User(
+                username="empfang",
+                password_hash=hash_password("empfang123"),
+                role=1,
+                full_name="Empfang",
+            )
+            db.add(empfang)
+
+        db.commit()
+    finally:
+        db.close()
+
+    # Start background auto-checkout task
+    task = asyncio.create_task(auto_checkout_loop())
+
+    yield
+
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+
+app = FastAPI(
+    title="Bodyline ERP",
+    description="Fitness Center Management System",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# Mount static files (aus dem Bundle)
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "app", "static")), name="static")
+
+# Mount uploads (aus dem User-Verzeichnis neben der EXE)
+uploads_dir = os.environ.get("BODYLINE_UPLOADS_DIR", os.path.join(USER_DIR, "uploads"))
+os.makedirs(uploads_dir, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+
+# Templates
+templates = get_templates()
+
+# Register routers
+app.include_router(auth.router)
+app.include_router(members.router)
+app.include_router(contracts.router)
+app.include_router(articles.router)
+app.include_router(checkin.router)
+app.include_router(invoices.router)
+app.include_router(reports.router)
+app.include_router(system.router)
+app.include_router(pos.router)
+
+
+@app.get("/", response_class=HTMLResponse)
+async def root(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user_optional(request, db)
+    if user and user.role >= 1:
+        return RedirectResponse(url="/dashboard", status_code=302)
+    return RedirectResponse(url="/checkin/terminal", status_code=302)
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def dashboard(request: Request, db: Session = Depends(get_db)):
+    user = get_current_user_optional(request, db)
+    if not user:
+        return RedirectResponse(url="/auth/login", status_code=302)
+
+    from app.models.member import Member
+    from app.models.contract import MemberContract
+    from app.models.checkin import CheckIn
+    from app.models.invoice import Invoice
+    from sqlalchemy import func
+    from datetime import date, timedelta
+
+    today = date.today()
+
+    total_members = db.query(Member).filter(Member.is_active == True).count()
+    present_now = db.query(CheckIn).filter(CheckIn.checkout_time.is_(None)).count()
+    checkins_today = db.query(CheckIn).filter(
+        func.date(CheckIn.checkin_time) == today.isoformat()
+    ).count()
+
+    expiring_contracts = db.query(MemberContract).filter(
+        MemberContract.is_active == True,
+        MemberContract.end_date >= today,
+        MemberContract.end_date <= today + timedelta(days=30),
+    ).all()
+
+    open_invoices_count = db.query(Invoice).filter(
+        Invoice.status.in_(["sent", "overdue", "partial"])
+    ).count()
+
+    open_invoices_amount = db.query(
+        func.sum(Invoice.total - Invoice.paid_amount)
+    ).filter(
+        Invoice.status.in_(["sent", "overdue", "partial"])
+    ).scalar() or 0.0
+
+    recent_checkins = db.query(CheckIn).order_by(
+        CheckIn.checkin_time.desc()
+    ).limit(10).all()
+
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request,
+        "current_user": user,
+        "total_members": total_members,
+        "present_now": present_now,
+        "checkins_today": checkins_today,
+        "expiring_contracts": expiring_contracts,
+        "open_invoices_count": open_invoices_count,
+        "open_invoices_amount": open_invoices_amount,
+        "recent_checkins": recent_checkins,
+        "today": today,
+    })

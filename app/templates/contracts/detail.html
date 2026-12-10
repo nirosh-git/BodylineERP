@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Vertrag #{{ contract.id }} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/contracts/" class="text-decoration-none">Verträge</a></li>
+<li class="breadcrumb-item active">Vertrag #{{ contract.id }}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Vertrag #{{ contract.id }}</h2>
+    <div class="d-flex gap-2">
+        <a href="/contracts/{{ contract.id }}/edit" class="btn btn-primary">&#x270F; Bearbeiten</a>
+        {% if contract.is_active %}
+        <form method="POST" action="/contracts/{{ contract.id }}/terminate">
+            <button type="submit" class="btn btn-outline-danger"
+                    onclick="return confirm('Vertrag wirklich beenden?')">Beenden</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm" style="max-width:600px;">
+    <div class="card-body">
+        <dl class="row">
+            <dt class="col-4 text-muted">Mitglied</dt>
+            <dd class="col-8">
+                <a href="/members/{{ contract.member_id }}" class="fw-semibold text-decoration-none">
+                    {{ contract.member.full_name if contract.member else '—' }}
+                </a>
+            </dd>
+            <dt class="col-4 text-muted">Vertragsart</dt>
+            <dd class="col-8 fw-semibold">{{ contract.contract_type.name if contract.contract_type else '—' }}</dd>
+            <dt class="col-4 text-muted">Preis</dt>
+            <dd class="col-8">CHF {{ "%.2f"|format(contract.contract_type.price) if contract.contract_type else '—' }}</dd>
+            <dt class="col-4 text-muted">Zeitfenster</dt>
+            <dd class="col-8">
+                {% if contract.contract_type %}
+                {{ contract.contract_type.time_from }} – {{ contract.contract_type.time_to }} Uhr
+                {% else %}—{% endif %}
+            </dd>
+            <dt class="col-4 text-muted">Startdatum</dt>
+            <dd class="col-8">{{ contract.start_date.strftime('%d.%m.%Y') }}</dd>
+            <dt class="col-4 text-muted">Enddatum</dt>
+            <dd class="col-8">{{ contract.end_date.strftime('%d.%m.%Y') if contract.end_date else '∞ (unbegrenzt)' }}</dd>
+            <dt class="col-4 text-muted">Status</dt>
+            <dd class="col-8">
+                {% if not contract.is_active %}
+                <span class="badge bg-secondary">Beendet</span>
+                {% elif contract.is_currently_paused %}
+                <span class="badge bg-warning text-dark">Pausiert</span>
+                {% elif contract.is_valid %}
+                <span class="badge bg-success">Aktiv</span>
+                {% else %}
+                <span class="badge bg-danger">Abgelaufen</span>
+                {% endif %}
+            </dd>
+            {% if contract.paused_from %}
+            <dt class="col-4 text-muted">Time-Stop</dt>
+            <dd class="col-8">
+                {{ contract.paused_from.strftime('%d.%m.%Y') }} – {{ contract.paused_to.strftime('%d.%m.%Y') if contract.paused_to else '?' }}
+            </dd>
+            {% endif %}
+            {% if contract.notes %}
+            <dt class="col-4 text-muted">Notizen</dt>
+            <dd class="col-8">{{ contract.notes }}</dd>
+            {% endif %}
+        </dl>
+    </div>
+</div>
+{% endblock %}

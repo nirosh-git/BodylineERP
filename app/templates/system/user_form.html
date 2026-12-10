@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{% if edit_user %}Benutzer bearbeiten{% else %}Neuer Benutzer{% endif %} – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/system/" class="text-decoration-none">System</a></li>
+<li class="breadcrumb-item active">{% if edit_user %}Bearbeiten{% else %}Neuer Benutzer{% endif %}</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">{% if edit_user %}Benutzer bearbeiten{% else %}Neuer Benutzer{% endif %}</h2>
+    <a href="/system/" class="btn btn-outline-secondary">Abbrechen</a>
+</div>
+
+{% if errors %}
+<div class="alert alert-danger">
+    <ul class="mb-0">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="card border-0 shadow-sm" style="max-width:500px;">
+    <div class="card-body">
+        <form method="POST" action="{% if edit_user %}/system/users/{{ edit_user.id }}/edit{% else %}/system/users/new{% endif %}">
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Benutzername <span class="text-danger">*</span></label>
+                <input type="text" name="username" class="form-control" required
+                       value="{{ edit_user.username if edit_user else '' }}"
+                       placeholder="z.B. empfang, admin">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">
+                    Passwort {% if not edit_user %}<span class="text-danger">*</span>{% else %}<span class="text-muted small">(leer lassen = nicht ändern)</span>{% endif %}
+                </label>
+                <input type="password" name="password" class="form-control"
+                       {% if not edit_user %}required{% endif %}
+                       placeholder="{% if edit_user %}Neues Passwort (optional){% else %}Passwort{% endif %}"
+                       minlength="6">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Vollständiger Name</label>
+                <input type="text" name="full_name" class="form-control"
+                       value="{{ edit_user.full_name or '' if edit_user else '' }}"
+                       placeholder="z.B. Max Muster">
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Rolle <span class="text-danger">*</span></label>
+                <select name="role" class="form-select">
+                    <option value="1" {% if edit_user and edit_user.role == 1 %}selected{% elif not edit_user %}selected{% endif %}>
+                        Empfang – Mitgliederverwaltung, Verträge, Check-in
+                    </option>
+                    <option value="2" {% if edit_user and edit_user.role == 2 %}selected{% endif %}>
+                        Büro – Vollzugriff inkl. Rechnungen und Berichte
+                    </option>
+                    <option value="0" {% if edit_user and edit_user.role == 0 %}selected{% endif %}>
+                        Terminal – Nur Zutrittskontrolle
+                    </option>
+                </select>
+                <div class="form-text">
+                    Büro hat Vollzugriff. Empfang kann Mitglieder und Verträge verwalten.
+                    Terminal hat nur Zugriff auf die Zutrittskontrolle.
+                </div>
+            </div>
+            <div class="d-flex gap-2 justify-content-end">
+                <a href="/system/" class="btn btn-outline-secondary">Abbrechen</a>
+                <button type="submit" class="btn btn-primary px-5">
+                    {% if edit_user %}Speichern{% else %}Anlegen{% endif %}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

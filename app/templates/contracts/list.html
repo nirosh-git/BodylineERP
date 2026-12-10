@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Mitgliederverträge – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Mitgliederverträge</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Mitgliederverträge</h2>
+    <a href="/contracts/new" class="btn btn-primary">&#x2795; Neuer Vertrag</a>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2">
+        <form method="GET" class="d-flex gap-2">
+            <input type="text" name="search" class="form-control form-control-sm"
+                   placeholder="Mitglied suchen..." value="{{ search }}">
+            <button type="submit" class="btn btn-sm btn-primary">Suchen</button>
+            {% if search %}<a href="/contracts/" class="btn btn-sm btn-outline-secondary">Zurücksetzen</a>{% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Mitglied</th>
+                        <th>Vertragsart</th>
+                        <th>Von</th>
+                        <th>Bis</th>
+                        <th>Preis</th>
+                        <th>Time-Stop</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in contracts %}
+                    <tr>
+                        <td>
+                            <a href="/members/{{ c.member_id }}" class="fw-semibold text-decoration-none">
+                                {{ c.member.full_name if c.member else '—' }}
+                            </a>
+                        </td>
+                        <td>{{ c.contract_type.name if c.contract_type else '—' }}</td>
+                        <td class="small">{{ c.start_date.strftime('%d.%m.%Y') }}</td>
+                        <td class="small">{{ c.end_date.strftime('%d.%m.%Y') if c.end_date else '∞' }}</td>
+                        <td class="small">CHF {{ "%.2f"|format(c.contract_type.price) if c.contract_type else '—' }}</td>
+                        <td class="small text-muted">
+                            {% if c.paused_from and c.paused_to %}
+                            {{ c.paused_from.strftime('%d.%m') }} – {{ c.paused_to.strftime('%d.%m.%Y') }}
+                            {% else %}—{% endif %}
+                        </td>
+                        <td>
+                            {% if not c.is_active %}
+                            <span class="badge bg-secondary">Beendet</span>
+                            {% elif c.is_currently_paused %}
+                            <span class="badge bg-warning text-dark">Pausiert</span>
+                            {% elif c.is_valid %}
+                            <span class="badge bg-success">Aktiv</span>
+                            {% else %}
+                            <span class="badge bg-danger">Abgelaufen</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1">
+                                <a href="/contracts/{{ c.id }}/edit" class="btn btn-xs btn-outline-secondary">&#x270F;</a>
+                                <form method="POST" action="/contracts/{{ c.id }}/terminate" class="d-inline">
+                                    <button type="submit" class="btn btn-xs btn-outline-danger"
+                                            onclick="return confirm('Vertrag beenden?')" {% if not c.is_active %}disabled{% endif %}>&#x2716;</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">Keine Verträge gefunden</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

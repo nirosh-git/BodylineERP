@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Präsenzliste – Bodyline{% endblock %}
+{% block breadcrumb %}<li class="breadcrumb-item active">Präsenzliste</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Präsenzliste (Krankenkassen)</h2>
+    <button onclick="window.print()" class="btn btn-outline-secondary">&#x1F5A8; Drucken</button>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2">
+        <form method="GET" class="d-flex gap-2 align-items-center">
+            <label class="fw-semibold small">Von:</label>
+            <input type="date" name="date_from" class="form-control form-control-sm"
+                   value="{{ date_from }}" style="width:auto;">
+            <label class="fw-semibold small">Bis:</label>
+            <input type="date" name="date_to" class="form-control form-control-sm"
+                   value="{{ date_to }}" style="width:auto;">
+            <button type="submit" class="btn btn-sm btn-primary">Anzeigen</button>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white">
+        <div class="fw-bold">BODYLINE Fitness Center</div>
+        <div class="small text-muted">Präsenzliste {{ date_from }} bis {{ date_to }}</div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Datum</th>
+                        <th>Mitglied</th>
+                        <th>EDV-Nr</th>
+                        <th>Eintritt</th>
+                        <th>Austritt</th>
+                        <th>Dauer (Min)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ci in checkins %}
+                    <tr>
+                        <td>{{ ci.checkin_time.strftime('%d.%m.%Y') }}</td>
+                        <td class="fw-semibold">{{ ci.member.full_name if ci.member else '—' }}</td>
+                        <td class="text-muted small">{{ ci.member_id }}</td>
+                        <td>{{ ci.checkin_time.strftime('%H:%M') }}</td>
+                        <td>{{ ci.checkout_time.strftime('%H:%M') if ci.checkout_time else '—' }}</td>
+                        <td>{{ ci.duration_minutes|int if ci.duration_minutes else '—' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Keine Einträge im gewählten Zeitraum</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                {% if checkins %}
+                <tfoot class="table-light">
+                    <tr>
+                        <td colspan="4" class="fw-semibold">Total Besuche: {{ checkins|length }}</td>
+                        <td colspan="2" class="fw-semibold">
+                            Ø Dauer: {{ (checkins|selectattr('duration_minutes')|map(attribute='duration_minutes')|list|sum / [checkins|selectattr('duration_minutes')|list|length, 1]|max)|int }} Min
+                        </td>
+                    </tr>
+                </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+</div>
+
+<style>
+@media print {
+    .sidebar, .navbar, .btn, form { display: none !important; }
+    .card { box-shadow: none !important; border: 1px solid #ccc !important; }
+}
+</style>
+{% endblock %}

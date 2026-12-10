@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Neue Rechnung – Bodyline{% endblock %}
+{% block breadcrumb %}
+<li class="breadcrumb-item"><a href="/invoices/" class="text-decoration-none">Rechnungen</a></li>
+<li class="breadcrumb-item active">Neue Rechnung</li>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">Neue Rechnung</h2>
+    <a href="/invoices/" class="btn btn-outline-secondary">Abbrechen</a>
+</div>
+
+<form method="POST" action="/invoices/new" id="invoice-form">
+    <div class="row g-4">
+        <div class="col-md-8">
+            <!-- Header Info -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white fw-semibold">Rechnungsdetails</div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Rechnungs-Nr <span class="text-danger">*</span></label>
+                            <input type="text" name="invoice_nr" class="form-control" required
+                                   value="{{ next_invoice_nr }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Datum <span class="text-danger">*</span></label>
+                            <input type="date" name="inv_date" class="form-control" required
+                                   value="{{ today.isoformat() }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Fällig am</label>
+                            <input type="date" name="due_date" class="form-control" id="due-date">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Mitglied <span class="text-danger">*</span></label>
+                            <select name="member_id" class="form-select" required>
+                                <option value="">— Mitglied wählen —</option>
+                                {% for m in members %}
+                                <option value="{{ m.id }}"
+                                    {% if selected_member and selected_member.id == m.id %}selected{% endif %}>
+                                    {{ m.nachname }}{% if m.vorname %}, {{ m.vorname }}{% endif %}
+                                    (Nr. {{ m.kundennummer or m.id }})
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Line Items -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold">Positionen</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="add-item-btn">
+                        &#x2795; Position hinzufügen
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0" id="items-table">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="min-width:200px;">Beschreibung</th>
+                                    <th style="width:70px;">Menge</th>
+                                    <th style="width:110px;">Einzelpreis</th>
+                                    <th style="width:80px;">MwSt %</th>
+                                    <th style="width:110px;">Total CHF</th>
+                                    <th style="width:40px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="items-body">
+                                <!-- Items added dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Quick add from articles -->
+                    <div class="p-2 border-top bg-light">
+                        <div class="d-flex gap-2 align-items-center">
+                            <select id="article-select" class="form-select form-select-sm" style="max-width:300px;">
+                                <option value="">Artikel schnell hinzufügen...</option>
+                                {% for a in articles %}
+                                <option value="{{ a.id }}"
+                                    data-name="{{ a.name }}"
+                                    data-price="{{ a.price }}"
+                                    data-vat="{{ a.vat_rate }}">
+                                    {{ a.name }} — CHF {{ "%.2f"|format(a.price) }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="add-article-btn">
+                                Hinzufügen
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer bg-white">
+                    <div class="row justify-content-end">
+                        <div class="col-md-4">
+                            <table class="table table-sm mb-0">
+                                <tr>
+                                    <td class="text-muted">Subtotal:</td>
+                                    <td class="text-end fw-semibold" id="subtotal-display">CHF 0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-muted">MwSt:</td>
+                                    <td class="text-end" id="vat-display">CHF 0.00</td>
+                                </tr>
+                                <tr class="fw-bold">
+                                    <td>TOTAL:</td>
+                                    <td class="text-end fs-5" id="total-display">CHF 0.00</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <label class="form-label fw-semibold">Notizen</label>
+                    <textarea name="notes" class="form-control" rows="2"
+                              placeholder="Interne Notizen oder Zahlungshinweise..."></textarea>
+                </div>
+            </div>
+
+            <input type="hidden" name="items_json" id="items-json" value="[]">
+
+            <div class="d-flex gap-2 justify-content-end">
+                <a href="/invoices/" class="btn btn-outline-secondary">Abbrechen</a>
+                <button type="submit" class="btn btn-primary px-5">Rechnung erstellen</button>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-semibold">Hilfe</div>
+                <div class="card-body small text-muted">
+                    <p>Wählen Sie zuerst das Mitglied aus, dann fügen Sie Positionen über den Button oder die Artikelliste hinzu.</p>
+                    <p>Das Fälligkeitsdatum wird automatisch auf 30 Tage nach dem Rechnungsdatum gesetzt, wenn leer gelassen.</p>
+                    <p>Nach der Erstellung kann die Rechnung als PDF exportiert und Zahlungen erfasst werden.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let items = [];
+
+function renderItems() {
+    const tbody = document.getElementById('items-body');
+    tbody.innerHTML = '';
+    items.forEach((item, i) => {
+        const lineTotal = item.quantity * item.unit_price * (1 + item.vat_rate / 100);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm" value="${item.description}"
+                       onchange="items[${i}].description=this.value; updateTotals();"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${item.quantity}" min="0.01" step="0.01"
+                       onchange="items[${i}].quantity=parseFloat(this.value)||1; updateTotals();"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${item.unit_price}" min="0" step="0.05"
+                       onchange="items[${i}].unit_price=parseFloat(this.value)||0; updateTotals();"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${item.vat_rate}" min="0" step="0.1"
+                       onchange="items[${i}].vat_rate=parseFloat(this.value)||0; updateTotals();"></td>
+            <td class="text-end align-middle fw-semibold">${lineTotal.toFixed(2)}</td>
+            <td><button type="button" class="btn btn-xs btn-outline-danger" onclick="removeItem(${i})">&#x2716;</button></td>
+        `;
+        tbody.appendChild(tr);
+    });
+    updateTotals();
+}
+
+function updateTotals() {
+    let subtotal = 0, vatTotal = 0;
+    items.forEach(item => {
+        const base = item.quantity * item.unit_price;
+        subtotal += base;
+        vatTotal += base * item.vat_rate / 100;
+    });
+    document.getElementById('subtotal-display').textContent = `CHF ${subtotal.toFixed(2)}`;
+    document.getElementById('vat-display').textContent = `CHF ${vatTotal.toFixed(2)}`;
+    document.getElementById('total-display').textContent = `CHF ${(subtotal + vatTotal).toFixed(2)}`;
+    document.getElementById('items-json').value = JSON.stringify(items);
+    // Also re-render line totals
+    const cells = document.querySelectorAll('#items-body tr td:nth-child(5)');
+    cells.forEach((cell, i) => {
+        if (items[i]) {
+            const lt = items[i].quantity * items[i].unit_price * (1 + items[i].vat_rate / 100);
+            cell.textContent = lt.toFixed(2);
+        }
+    });
+}
+
+function removeItem(i) {
+    items.splice(i, 1);
+    renderItems();
+}
+
+document.getElementById('add-item-btn').addEventListener('click', function() {
+    items.push({ description: '', quantity: 1, unit_price: 0, vat_rate: 7.7 });
+    renderItems();
+    // Focus last description input
+    const inputs = document.querySelectorAll('#items-body tr:last-child input');
+    if (inputs.length) inputs[0].focus();
+});
+
+document.getElementById('add-article-btn').addEventListener('click', function() {
+    const sel = document.getElementById('article-select');
+    const opt = sel.options[sel.selectedIndex];
+    if (!opt.value) return;
+    items.push({
+        description: opt.dataset.name,
+        quantity: 1,
+        unit_price: parseFloat(opt.dataset.price),
+        vat_rate: parseFloat(opt.dataset.vat),
+    });
+    sel.selectedIndex = 0;
+    renderItems();
+});
+
+// Auto set due date
+document.querySelector('[name="inv_date"]').addEventListener('change', function() {
+    const dueField = document.getElementById('due-date');
+    if (!dueField.value) {
+        const d = new Date(this.value);
+        d.setDate(d.getDate() + 30);
+        dueField.value = d.toISOString().split('T')[0];
+    }
+});
+// Set initial due date
+const today = new Date();
+today.setDate(today.getDate() + 30);
+document.getElementById('due-date').value = today.toISOString().split('T')[0];
+
+// On form submit, sync items JSON
+document.getElementById('invoice-form').addEventListener('submit', function() {
+    document.getElementById('items-json').value = JSON.stringify(items);
+});
+</script>
+{% endblock %}
