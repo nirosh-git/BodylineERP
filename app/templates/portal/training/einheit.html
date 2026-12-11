@@ -40,7 +40,7 @@
 {% endfor %}
 
 <form method="POST" action="/portal/training/einheit/{{ einheit.id }}/loeschen"
-      onsubmit='return confirm({{ "Dieses Training aus dem Verlauf löschen?" | tojson }})'>
+      onsubmit='return confirm({{ "Dieses Training aus dem Verlauf löschen?" | tojson }})'>{{ csrf_feld() }}
   <button type="submit" class="btn btn-outline-danger w-100">{{ ui.icon('trash') }} Training löschen</button>
 </form>
 {% endblock %}

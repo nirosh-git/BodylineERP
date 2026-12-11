@@ -46,7 +46,7 @@
     </tr>
     {% if z.offen_exakt > 0 %}
     <tr class="collapse d-print-none" id="re-{{ v.id }}"><td colspan="10">
-      <form method="post" action="/buchhaltung/abos/{{ v.id }}/rueckerstattung" class="row g-2 align-items-end">
+      <form method="post" action="/buchhaltung/abos/{{ v.id }}/rueckerstattung" class="row g-2 align-items-end">{{ csrf_feld() }}
         <div class="col-md-2"><label class="form-label small" for="rb-{{ v.id }}">Betrag brutto CHF</label><input class="form-control form-control-sm" id="rb-{{ v.id }}" name="betrag" inputmode="decimal" required></div>
         <div class="col-md-2"><label class="form-label small" for="rd-{{ v.id }}">Datum</label><input type="date" class="form-control form-control-sm" id="rd-{{ v.id }}" name="datum" value="{{ stichtag }}" required></div>
         <div class="col-md-2"><label class="form-label small" for="rz-{{ v.id }}">Auszahlung</label>

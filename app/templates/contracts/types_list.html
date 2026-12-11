@@ -15,7 +15,7 @@
                      subtitle=(types | length) ~ ' Vertragsart' ~ ('' if types | length == 1 else 'en') ~ ' · ' ~ n_active ~ ' aktiv') %}
   {% if current_user.role >= 2 %}
   <form method="POST" action="/contracts/types/import-bodyline" class="d-inline"
-        onsubmit="return confirm('Bodyline-Preisliste übernehmen? Fehlende Vertragsarten werden angelegt, bestehende (gleiche Vertragsart-Nr.) bei Name, Laufzeit, Preis und Tarif-595-Art aktualisiert. Es wird nichts gelöscht.')">
+        onsubmit="return confirm('Bodyline-Preisliste übernehmen? Fehlende Vertragsarten werden angelegt, bestehende (gleiche Vertragsart-Nr.) bei Name, Laufzeit, Preis und Tarif-595-Art aktualisiert. Es wird nichts gelöscht.')">{{ csrf_feld() }}
     <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('download') }} Bodyline-Preisliste übernehmen</button>
   </form>
   {% endif %}

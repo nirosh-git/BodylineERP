@@ -35,7 +35,7 @@
   {% if k %}
   <section class="bl-tile span-4" aria-labelledby="ke-title">
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="ke-title">Konto bearbeiten</h2></div>
-    <form method="post" action="/buchhaltung/konten/{{ k.id }}/bearbeiten" class="row g-3">
+    <form method="post" action="/buchhaltung/konten/{{ k.id }}/bearbeiten" class="row g-3">{{ csrf_feld() }}
       <div class="col-12"><label class="form-label" for="e-bez">Bezeichnung</label><input class="form-control" id="e-bez" name="bezeichnung" value="{{ k.bezeichnung }}" maxlength="200" required></div>
       <div class="col-12"><label class="form-label" for="e-typ">Typ</label>
         <select class="form-select" id="e-typ" name="typ">{% for t, l in typen.items() %}<option value="{{ t }}" {{ 'selected' if t == k.typ }}>{{ l }}</option>{% endfor %}</select>

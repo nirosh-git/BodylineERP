@@ -64,7 +64,7 @@
       </button>
       {% endif %}
       {% if invoice.status == 'draft' %}
-      <form method="POST" action="/invoices/{{ invoice.id }}/send">
+      <form method="POST" action="/invoices/{{ invoice.id }}/send">{{ csrf_feld() }}
         <button type="submit" class="btn btn-primary">{{ ui.icon('send') }} Als gesendet markieren</button>
       </form>
       {% endif %}
@@ -234,7 +234,7 @@
         <h5 class="modal-title" id="paymentModalTitle">Zahlung erfassen</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schliessen"></button>
       </div>
-      <form method="POST" action="/invoices/{{ invoice.id }}/payment">
+      <form method="POST" action="/invoices/{{ invoice.id }}/payment">{{ csrf_feld() }}
         <div class="modal-body">
           <div class="row g-3">
             <div class="col-md-6">
@@ -283,7 +283,7 @@
         <h5 class="modal-title" id="reminderModalTitle">Mahnung erfassen</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schliessen"></button>
       </div>
-      <form method="POST" action="/invoices/{{ invoice.id }}/reminder">
+      <form method="POST" action="/invoices/{{ invoice.id }}/reminder">{{ csrf_feld() }}
         <div class="modal-body">
           <div class="mb-3">
             <label class="form-label" for="rem-level">Mahnstufe</label>

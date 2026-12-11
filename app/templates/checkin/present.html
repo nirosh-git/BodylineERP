@@ -77,7 +77,7 @@
         <span class="bl-status {{ tone }}">
             {%- if duration > 55 %}lange im Studio{% elif duration > 45 %}bald eine Stunde{% else %}im Studio{% endif -%}
         </span>
-        <form method="POST" action="/checkin/manual-checkout/{{ ci.id }}">
+        <form method="POST" action="/checkin/manual-checkout/{{ ci.id }}">{{ csrf_feld() }}
             <button type="submit" class="btn btn-sm btn-outline-danger w-100"
                     onclick="return confirm('Mitglied auschecken?')">
                 {{ ui.icon('logout') }} Auschecken

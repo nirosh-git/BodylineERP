@@ -8,7 +8,7 @@
 <div class="bl-bento bl-stagger">
   <section class="bl-tile span-6" aria-labelledby="m-title">
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="m-title">MWST</h2><span class="bl-tile-icon is-danger">{{ ui.icon('calculator') }}</span></div>
-    <form method="post" action="/buchhaltung/einstellungen/mwst" class="row g-3">
+    <form method="post" action="/buchhaltung/einstellungen/mwst" class="row g-3">{{ csrf_feld() }}
       <div class="col-md-6"><label class="form-label" for="s-pfl">MWST-Pflicht</label>
         <select class="form-select" id="s-pfl" name="mwst_pflichtig"><option value="1" {{ 'selected' if aktuell.mwst_pflichtig != '0' }}>MWST-pflichtig</option><option value="0" {{ 'selected' if aktuell.mwst_pflichtig == '0' }}>nicht MWST-pflichtig</option></select></div>
       <div class="col-md-6"><label class="form-label" for="s-art">Abrechnungsart</label>
@@ -32,7 +32,7 @@
 
   <section class="bl-tile span-6" aria-labelledby="k-title">
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="k-title">Konten der Auto-Buchungen</h2><span class="bl-tile-icon">{{ ui.icon('database') }}</span></div>
-    <form method="post" action="/buchhaltung/einstellungen/konten" class="row g-3">
+    <form method="post" action="/buchhaltung/einstellungen/konten" class="row g-3">{{ csrf_feld() }}
       {% for key, lab in konto_felder %}
       <div class="col-md-6"><label class="form-label" for="k-{{ key }}">{{ lab }}</label>
         <select class="form-select" id="k-{{ key }}" name="{{ key }}">

@@ -36,7 +36,7 @@
 </section>
 {% endif %}
 
-<form method="POST" action="/portal/profil" novalidate>
+<form method="POST" action="/portal/profil" novalidate>{{ csrf_feld() }}
   <input type="hidden" name="ergaenzen" value="{{ ergaenzen }}">
   <section class="pt-card">
     <h2 class="pt-card-title">Person</h2>
@@ -106,7 +106,7 @@
       <span class="bl-tile-icon">{{ ui.icon('phone', 'bl-icon-sm') }}</span>
       <span class="flex-grow-1 min-w-0"><span class="fw-semibold d-block">{{ s.geraet or 'Gerät' }}{% if s.id == aktuelle_sitzung %} <span class="bl-status is-success">Dieses Gerät</span>{% endif %}</span>
         <span class="small pt-muted">Zuletzt aktiv {{ s.zuletzt_am.strftime('%d.%m.%Y') if s.zuletzt_am else '–' }}</span></span>
-      <form method="POST" action="/portal/geraete/{{ s.id }}/abmelden">
+      <form method="POST" action="/portal/geraete/{{ s.id }}/abmelden">{{ csrf_feld() }}
         <button type="submit" class="btn btn-ghost btn-sm">Abmelden</button>
       </form>
     </li>
@@ -114,7 +114,7 @@
   </ul>
 </section>
 
-<form method="POST" action="/portal/logout">
+<form method="POST" action="/portal/logout">{{ csrf_feld() }}
   <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('logout') }} Abmelden</button>
 </form>
 <p class="small pt-muted text-center mt-3">{{ firma.FIRMA_NAME }} · {{ firma.FIRMA_STRASSE }} {{ firma.FIRMA_HAUSNR }} · {{ firma.FIRMA_PLZ }} {{ firma.FIRMA_ORT }} · <a href="tel:{{ firma.FIRMA_TELEFON }}">{{ firma.FIRMA_TELEFON }}</a></p>

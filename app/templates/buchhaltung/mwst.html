@@ -69,7 +69,7 @@
     {% if not abr_aktiv %}
     <section class="bl-tile d-print-none" aria-labelledby="f-title">
       <div class="bl-tile-head"><h2 class="bl-tile-title" id="f-title">Abrechnung festhalten</h2></div>
-      <form method="post" action="/buchhaltung/mwst/festhalten" class="row g-2">
+      <form method="post" action="/buchhaltung/mwst/festhalten" class="row g-2">{{ csrf_feld() }}
         <input type="hidden" name="periode" value="{{ key }}">
         {% for nr, lab in [('221', 'Leistungen im Ausland'), ('225', 'Meldeverfahren'), ('235', 'Entgeltsminderungen'), ('280', 'Diverses'), ('415', 'Vorsteuerkorrekturen'), ('420', 'Vorsteuerkürzungen')] %}
         <div class="col-6"><label class="form-label small mb-0" for="m-{{ nr }}">Ziff. {{ nr }} {{ lab }}</label><input class="form-control form-control-sm" id="m-{{ nr }}" name="z{{ nr }}" inputmode="decimal" placeholder="0.00"></div>
@@ -87,7 +87,7 @@
         {% for x in festgehalten %}
         <li><span class="flex-grow-1">{{ x.erstellt_am.strftime('%d.%m.%Y') }} · Ziff. 500 {{ x.zahllast | chf }}</span>
           {% if x.status == 'abgerechnet' %}<span class="bl-status is-success">gültig</span>
-          <form method="post" action="/buchhaltung/mwst/{{ x.id }}/storno" onsubmit="return confirm('Festgehaltene Abrechnung stornieren?');"><button class="btn btn-ghost btn-sm" type="submit">Stornieren</button></form>
+          <form method="post" action="/buchhaltung/mwst/{{ x.id }}/storno" onsubmit="return confirm('Festgehaltene Abrechnung stornieren?');">{{ csrf_feld() }}<button class="btn btn-ghost btn-sm" type="submit">Stornieren</button></form>
           {% else %}<span class="bl-status is-muted">storniert</span>{% endif %}</li>
         {% endfor %}
       </ul>

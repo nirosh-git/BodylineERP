@@ -14,6 +14,8 @@ _TMP = tempfile.mkdtemp(prefix="bl-dok-test-")
 for _k in ("BODYLINE_DATA_DIR", "BODYLINE_UPLOADS_DIR", "BODYLINE_BACKUPS_DIR"):
     os.environ[_k] = os.path.join(_TMP, _k.split("_")[1].lower())
     os.makedirs(os.environ[_k], exist_ok=True)
+os.environ["BODYLINE_ADMIN_PASSWORT"] = "Test-Buero-Kennwort-7"
+os.environ["BODYLINE_EMPFANG_PASSWORT"] = "Test-Theke-Kennwort-7"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import http.cookiejar  # noqa: E402
@@ -60,6 +62,18 @@ class _Client:
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _KeinRedirect)
 
+    def _csrf(self):
+        """CSRF-Token wie im Browser: Cookie holen, Token als Header mitsenden."""
+        from app.security import CSRF_COOKIE, token_fuer
+        for _ in range(2):
+            for h in self.opener.handlers:
+                if isinstance(h, urllib.request.HTTPCookieProcessor):
+                    for ck in h.cookiejar:
+                        if ck.name == CSRF_COOKIE:
+                            return {"X-CSRF-Token": token_fuer(ck.value)}
+            self._req("GET", "/auth/login")
+        raise AssertionError("kein CSRF-Cookie")
+
     def _req(self, method, url, data=None, files=None):
         headers, body = {}, None
         if files is not None:
@@ -75,6 +89,8 @@ class _Client:
         elif data is not None:
             body = urllib.parse.urlencode(data).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
+        if method != "GET":
+            headers.update(self._csrf())
         req = urllib.request.Request(_BASE + url, data=body, headers=headers, method=method)
         try:
             with self.opener.open(req, timeout=60) as r:
@@ -106,7 +122,7 @@ def _starte_server():
 _BASE = _starte_server()
 
 
-def _client(user="empfang", pw="empfang123"):
+def _client(user="empfang", pw="Test-Theke-Kennwort-7"):
     c = _Client()
     r = c.post("/auth/login", data={"username": user, "password": pw})
     assert r.status_code in (302, 303), (r.status_code, r.text[:300])
@@ -277,7 +293,7 @@ def test_loeschen_nur_buero_und_datei_bleibt():
     d = _docs(MID)[-1]
     r = _C.post(f"/dokumente/{d.id}/loeschen", data={"ziel": "member"})
     assert r.status_code == 403
-    buero = _client("admin", "admin123")
+    buero = _client("admin", "Test-Buero-Kennwort-7")
     r = buero.post(f"/dokumente/{d.id}/loeschen", data={"ziel": "member"})
     assert r.status_code == 303
     neu = [x for x in _docs(MID) if x.id == d.id][0]
@@ -288,7 +304,7 @@ def test_loeschen_nur_buero_und_datei_bleibt():
 
 
 def test_backup_enthaelt_dokumente():
-    buero = _client("admin", "admin123")
+    buero = _client("admin", "Test-Buero-Kennwort-7")
     r = buero.post("/system/backup")
     assert r.status_code == 200
     namen = zipfile.ZipFile(io.BytesIO(r.content)).namelist()

@@ -15,3 +15,16 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.now)
     last_login = Column(DateTime, nullable=True)
+    # Standard-/schwaches Passwort oder vom Büro gesetzt → vor allem anderen ändern
+    muss_passwort_aendern = Column(Boolean, default=False, nullable=False)
+
+
+class LoginVersuch(Base):
+    """Anmeldeversuche am ERP – für die Sperre nach zu vielen Fehlversuchen."""
+    __tablename__ = "login_versuche"
+
+    id = Column(Integer, primary_key=True)
+    zeit = Column(DateTime, default=datetime.now, nullable=False, index=True)
+    username = Column(String(50), nullable=False, index=True)
+    ip = Column(String(64), nullable=True, index=True)
+    erfolgreich = Column(Boolean, default=False, nullable=False)

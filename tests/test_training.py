@@ -12,6 +12,8 @@ _TMP = tempfile.mkdtemp(prefix="bl-training-test-")
 for _k in ("BODYLINE_DATA_DIR", "BODYLINE_UPLOADS_DIR", "BODYLINE_BACKUPS_DIR"):
     os.environ[_k] = os.path.join(_TMP, _k.split("_")[1].lower())
     os.makedirs(os.environ[_k], exist_ok=True)
+os.environ["BODYLINE_ADMIN_PASSWORT"] = "Test-Buero-Kennwort-7"
+os.environ["BODYLINE_EMPFANG_PASSWORT"] = "Test-Theke-Kennwort-7"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import http.cookiejar  # noqa: E402
@@ -64,16 +66,32 @@ class _Client:
 
     def __init__(self, portal_cookie=None):
         self.portal_cookie = portal_cookie
-        self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _KeinRedirect)
+        jar = http.cookiejar.CookieJar()
+        if portal_cookie:
+            # in den Cookie-Speicher legen (ein eigener Cookie-Header würde das CSRF-Cookie verdrängen)
+            jar.set_cookie(http.cookiejar.Cookie(0, COOKIE, portal_cookie, None, False, "127.0.0.1", False, False,
+                                                 "/", True, False, None, False, None, None, {}))
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _KeinRedirect)
+
+    def _csrf(self):
+        """CSRF-Token wie im Browser: Cookie holen, Token als Header mitsenden."""
+        from app.security import CSRF_COOKIE, token_fuer
+        for _ in range(2):
+            for h in self.opener.handlers:
+                if isinstance(h, urllib.request.HTTPCookieProcessor):
+                    for ck in h.cookiejar:
+                        if ck.name == CSRF_COOKIE:
+                            return {"X-CSRF-Token": token_fuer(ck.value)}
+            self._req("GET", "/auth/login")
+        raise AssertionError("kein CSRF-Cookie")
 
     def _req(self, method, url, data=None):
         headers, body = {}, None
         if data is not None:
             body = urllib.parse.urlencode(data).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
-        if self.portal_cookie:
-            headers["Cookie"] = f"{COOKIE}={self.portal_cookie}"
+        if method != "GET":
+            headers.update(self._csrf())
         req = urllib.request.Request(_BASE + url, data=body, headers=headers, method=method)
         try:
             with self.opener.open(req, timeout=60) as r:
@@ -143,7 +161,7 @@ def _keine_fehlerseite(r):
 
 def _staff():
     c = _Client()
-    r = c.post("/auth/login", data={"username": "empfang", "password": "empfang123"})
+    r = c.post("/auth/login", data={"username": "empfang", "password": "Test-Theke-Kennwort-7"})
     assert r.status_code in (302, 303), (r.status_code, r.text[:300])
     return c
 

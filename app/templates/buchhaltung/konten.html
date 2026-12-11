@@ -10,7 +10,7 @@
 
 <section class="bl-tile mb-3 collapse" id="konto-neu" aria-labelledby="kn-title">
   <div class="bl-tile-head"><h2 class="bl-tile-title" id="kn-title">Konto anlegen</h2></div>
-  <form method="post" action="/buchhaltung/konten" class="row g-3">
+  <form method="post" action="/buchhaltung/konten" class="row g-3">{{ csrf_feld() }}
     <div class="col-md-2"><label class="form-label" for="k-nr">Nummer</label><input class="form-control" id="k-nr" name="nummer" required pattern="[0-9]{3,6}" inputmode="numeric"></div>
     <div class="col-md-5"><label class="form-label" for="k-bez">Bezeichnung</label><input class="form-control" id="k-bez" name="bezeichnung" required maxlength="200"></div>
     <div class="col-md-3"><label class="form-label" for="k-typ">Typ</label>

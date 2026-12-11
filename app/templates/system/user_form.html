@@ -18,7 +18,7 @@
 
 <div class="row g-4">
     <div class="col-lg-7">
-        <form method="POST" action="{% if edit_user %}/system/users/{{ edit_user.id }}/edit{% else %}/system/users/new{% endif %}" class="bl-tile">
+        <form method="POST" action="{% if edit_user %}/system/users/{{ edit_user.id }}/edit{% else %}/system/users/new{% endif %}" class="bl-tile">{{ csrf_feld() }}
             <div class="bl-tile-head">
                 <h2 class="bl-tile-title">Zugang</h2>
                 <span class="bl-tile-icon">{{ ui.icon('key') }}</span>
@@ -42,9 +42,9 @@
                     </label>
                     <input type="password" id="u-password" name="password" class="form-control" autocomplete="new-password"
                            {% if not edit_user %}required{% endif %}
-                           placeholder="{% if edit_user %}Neues Passwort (optional){% else %}Mindestens 6 Zeichen{% endif %}"
-                           minlength="6">
-                    {% if edit_user %}<div class="form-text">Leer lassen, um das Passwort nicht zu ändern.</div>{% endif %}
+                           placeholder="{% if edit_user %}Neues Passwort (optional){% else %}Mindestens 10 Zeichen{% endif %}"
+                           minlength="10" aria-describedby="u-password-hilfe">
+                    <div class="form-text" id="u-password-hilfe">{% if edit_user %}Leer lassen, um das Passwort nicht zu ändern. {% endif %}Die Person muss es beim ersten Anmelden durch ein eigenes ersetzen.</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="u-role">Rolle <span class="text-danger">*</span></label>

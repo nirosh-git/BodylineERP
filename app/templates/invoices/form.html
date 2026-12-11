@@ -12,7 +12,7 @@
   <a href="/invoices/" class="btn btn-outline-secondary">{{ ui.icon('x') }} Abbrechen</a>
 {% endcall %}
 
-<form method="POST" action="/invoices/new" id="invoice-form">
+<form method="POST" action="/invoices/new" id="invoice-form">{{ csrf_feld() }}
   <div class="row g-4">
     <div class="col-lg-8 d-flex flex-column gap-4">
 

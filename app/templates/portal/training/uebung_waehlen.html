@@ -39,7 +39,7 @@
         </details>
         {% endif %}
       </div>
-      <form method="POST" action="/portal/training/tag/{{ tag.id }}/uebungen">
+      <form method="POST" action="/portal/training/tag/{{ tag.id }}/uebungen">{{ csrf_feld() }}
         <input type="hidden" name="uebung_id" value="{{ u.id }}">
         <button type="submit" class="tr-icon-btn is-primary" aria-label="{{ u.name }} hinzufügen">{{ ui.icon('plus') }}</button>
       </form>
@@ -52,7 +52,7 @@
 <section class="pt-card" aria-labelledby="tr-eigene-titel">
   <h2 class="pt-card-title" id="tr-eigene-titel">Eigene Übung anlegen</h2>
   <p class="pt-muted small">Nur für Sie sichtbar. Sie wird direkt zu {{ tag.name }} hinzugefügt.</p>
-  <form method="POST" action="/portal/training/tag/{{ tag.id }}/eigene-uebung" class="tr-form">
+  <form method="POST" action="/portal/training/tag/{{ tag.id }}/eigene-uebung" class="tr-form">{{ csrf_feld() }}
     <label for="tr-e-name" class="form-label">Name</label>
     <input id="tr-e-name" name="name" class="form-control" maxlength="100" required autocomplete="off" data-tr-eigen-name>
     <div class="tr-grid-form mt-3">

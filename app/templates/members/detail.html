@@ -68,7 +68,7 @@
             </button>
             <a href="/members/{{ member.id }}/card-pdf" class="btn btn-outline-secondary" target="_blank" rel="noopener">{{ ui.icon('card') }} Ausweis-PDF</a>
             <a href="/members/{{ member.id }}/barcode" class="btn btn-outline-secondary" target="_blank" rel="noopener">{{ ui.icon('barcode') }} Barcode</a>
-            <form method="POST" action="/members/{{ member.id }}/deactivate" class="d-inline">
+            <form method="POST" action="/members/{{ member.id }}/deactivate" class="d-inline">{{ csrf_feld() }}
                 {% if member.is_active %}
                 <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Mitglied wirklich deaktivieren?')">
                     {{ ui.icon('pause') }} Deaktivieren
@@ -229,7 +229,7 @@
             <div class="d-flex align-items-center gap-2">
                 <span class="bl-status {{ st[1] }}">{{ st[0] }}</span>
                 {% if t595_status != 'complete' %}
-                <form method="POST" action="/members/{{ member.id }}/portal/einladen" class="d-inline">
+                <form method="POST" action="/members/{{ member.id }}/portal/einladen" class="d-inline">{{ csrf_feld() }}
                     <button type="submit" class="btn btn-outline-primary btn-sm" title="{{ 'E-Mail mit Link an ' ~ member.email if member.email else 'Link erstellen (keine E-Mail hinterlegt)' }}">
                         {{ ui.icon('send', 'bl-icon-sm') }} Link zum Ergänzen senden
                     </button>
@@ -295,15 +295,15 @@
             <div class="col-md-6">
                 <p class="small text-muted">Ausweis mit QR-Code, Trainingsplan, Abo, Rechnungen und Krankenkassen-Belege in einer App. Anmeldung ohne Passwort.</p>
                 <div class="d-flex flex-wrap gap-2">
-                    <form method="POST" action="/members/{{ member.id }}/portal/qr"><button class="btn btn-primary btn-sm">{{ ui.icon('qr', 'bl-icon-sm') }} Anmelde-QR zeigen</button></form>
-                    <form method="POST" action="/members/{{ member.id }}/portal/einladen"><button class="btn btn-outline-secondary btn-sm">{{ ui.icon('send', 'bl-icon-sm') }} Einladung senden</button></form>
+                    <form method="POST" action="/members/{{ member.id }}/portal/qr">{{ csrf_feld() }}<button class="btn btn-primary btn-sm">{{ ui.icon('qr', 'bl-icon-sm') }} Anmelde-QR zeigen</button></form>
+                    <form method="POST" action="/members/{{ member.id }}/portal/einladen">{{ csrf_feld() }}<button class="btn btn-outline-secondary btn-sm">{{ ui.icon('send', 'bl-icon-sm') }} Einladung senden</button></form>
                     <a href="/members/{{ member.id }}/training" class="btn btn-outline-secondary btn-sm">{{ ui.icon('dumbbell', 'bl-icon-sm') }} Trainingspläne</a>
                 </div>
                 <div class="d-flex flex-wrap gap-2 mt-2">
-                    <form method="POST" action="/members/{{ member.id }}/portal/qr-ersetzen" onsubmit="return confirm('Neuen QR-Ausweis erzeugen? Der bisherige Code (z. B. auf einem verlorenen Handy) funktioniert danach nicht mehr.')">
+                    <form method="POST" action="/members/{{ member.id }}/portal/qr-ersetzen" onsubmit="return confirm('Neuen QR-Ausweis erzeugen? Der bisherige Code (z. B. auf einem verlorenen Handy) funktioniert danach nicht mehr.')">{{ csrf_feld() }}
                         <button class="btn btn-ghost btn-sm">{{ ui.icon('refresh', 'bl-icon-sm') }} QR-Ausweis ersetzen</button></form>
                     {% if portal_sitzungen %}
-                    <form method="POST" action="/members/{{ member.id }}/portal/geraete-abmelden" onsubmit="return confirm('Alle Geräte dieses Kunden abmelden?')">
+                    <form method="POST" action="/members/{{ member.id }}/portal/geraete-abmelden" onsubmit="return confirm('Alle Geräte dieses Kunden abmelden?')">{{ csrf_feld() }}
                         <button class="btn btn-ghost btn-sm text-danger">{{ ui.icon('logout', 'bl-icon-sm') }} Alle Geräte abmelden</button></form>
                     {% endif %}
                 </div>

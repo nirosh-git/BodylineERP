@@ -5,7 +5,7 @@
   <h1 class="pt-h1">Wer sind Sie?</h1>
   <p class="pt-muted mt-2 mb-4">Mit dieser E-Mail-Adresse sind mehrere Personen bei uns erfasst.</p>
   {% for p in personen %}
-  <form method="POST" action="/portal/wahl" class="mb-2">
+  <form method="POST" action="/portal/wahl" class="mb-2">{{ csrf_feld() }}
     <input type="hidden" name="wahl" value="{{ wahl }}"><input type="hidden" name="token_id" value="{{ p.id }}">
     <button type="submit" class="btn btn-outline-secondary w-100 justify-content-between d-flex align-items-center">
       <span>{{ p.name }}</span>{{ ui.icon('chevron-right') }}</button>

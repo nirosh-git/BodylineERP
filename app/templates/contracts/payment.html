@@ -10,7 +10,7 @@
 {{ ui.page_head('Zahlungsart wählen', eyebrow='Vertrag #' ~ contract.id ~ ' erfasst', eyebrow_icon='check-circle',
                 subtitle='Wie möchte das Mitglied bezahlen?') }}
 
-<form method="POST" action="/contracts/{{ contract.id }}/payment" id="paymentForm">
+<form method="POST" action="/contracts/{{ contract.id }}/payment" id="paymentForm">{{ csrf_feld() }}
   <div class="bl-bento">
 
     {# ── Vertrags-Info ── #}

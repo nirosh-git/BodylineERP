@@ -31,6 +31,11 @@ from app.config import MWST_NORMAL, MWST_REDUZIERT  # noqa: E402
 templates.env.globals["mwst_satz_normal"] = MWST_NORMAL
 templates.env.globals["mwst_satz_reduziert"] = MWST_REDUZIERT
 
+# CSRF: {{ csrf_feld() }} in jedes POST-Formular, {{ csrf_token() }} für fetch()
+from app.security import csrf_feld, csrf_token  # noqa: E402
+templates.env.globals["csrf_feld"] = csrf_feld
+templates.env.globals["csrf_token"] = csrf_token
+
 
 def get_templates() -> BodylineTemplates:
     return templates

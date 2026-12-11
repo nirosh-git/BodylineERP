@@ -28,7 +28,7 @@
       <h2 class="bl-tile-title" id="up-title">Excel / CSV hochladen</h2>
       <span class="bl-tile-icon">{{ ui.icon('upload') }}</span>
     </div>
-    <form method="POST" action="/invoices/bank-import" enctype="multipart/form-data">
+    <form method="POST" action="/invoices/bank-import" enctype="multipart/form-data">{{ csrf_feld() }}
       <div class="mb-4">
         <label class="form-label" for="bank-file">Bankauszug-Datei</label>
         <input type="file" name="file" id="bank-file" class="form-control form-control-lg"

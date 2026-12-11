@@ -82,7 +82,7 @@
             <div class="d-inline-flex gap-1">
               <a href="/contracts/{{ c.id }}/edit" class="bl-icon-btn" aria-label="Vertrag bearbeiten" title="Bearbeiten">{{ ui.icon('edit') }}</a>
               {% if c.is_active %}
-              <form method="POST" action="/contracts/{{ c.id }}/terminate" class="d-inline">
+              <form method="POST" action="/contracts/{{ c.id }}/terminate" class="d-inline">{{ csrf_feld() }}
                 <button type="submit" class="bl-icon-btn text-danger" aria-label="Vertrag beenden" title="Beenden"
                         onclick="return confirm('Vertrag beenden?')">{{ ui.icon('x-circle') }}</button>
               </form>

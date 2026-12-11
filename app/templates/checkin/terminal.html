@@ -3,6 +3,7 @@
 <html lang="de-CH" data-theme="dark">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kiosk – Bodyline</title>
     <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
@@ -190,8 +191,13 @@
     input.value = '';
     const fd = new FormData();
     fd.append('barcode', code);
-    fetch('/checkin/scan', { method: 'POST', body: fd })
-      .then((r) => r.json()).then(show)
+    fetch('/checkin/scan', { method: 'POST', body: fd,
+      headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content } })
+      .then((r) => {
+        // Sicherheits-Token abgelaufen (z.B. Cookie gelöscht): Seite frisch laden
+        if (r.status === 403) { location.reload(); throw new Error('neu laden'); }
+        return r.json();
+      }).then(show)
       .catch(() => show({ status: 'error', message: 'Keine Verbindung zum Server' }))
       .finally(() => { busy = false; });
   }

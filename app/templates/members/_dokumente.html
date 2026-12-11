@@ -46,7 +46,7 @@
         <a href="/dokumente/{{ d.id }}.pdf?download=1" class="bl-icon-btn" aria-label="{{ d.bezeichnung }} herunterladen" title="Herunterladen">{{ ui.icon('download') }}</a>
         {% if current_user.role >= 2 %}
         <form method="POST" action="/dokumente/{{ d.id }}/loeschen" class="d-inline"
-              onsubmit='return confirm({{ ("Dokument «" ~ d.bezeichnung ~ "» aus der Liste entfernen? Die Datei bleibt im Archiv erhalten.") | tojson }})'>
+              onsubmit='return confirm({{ ("Dokument «" ~ d.bezeichnung ~ "» aus der Liste entfernen? Die Datei bleibt im Archiv erhalten.") | tojson }})'>{{ csrf_feld() }}
           <input type="hidden" name="ziel" value="{{ dok_ziel }}">
           <button type="submit" class="bl-icon-btn text-danger" aria-label="{{ d.bezeichnung }} entfernen" title="Entfernen">{{ ui.icon('trash') }}</button>
         </form>
@@ -58,7 +58,7 @@
   {% endif %}
 
   <div class="collapse {{ '' if dokumente else 'show' }} {{ 'mt-3' if dokumente }}" id="dok-upload">
-    <form method="POST" action="/members/{{ member.id }}/dokumente" enctype="multipart/form-data" class="bl-dok-form" data-dok-form>
+    <form method="POST" action="/members/{{ member.id }}/dokumente" enctype="multipart/form-data" class="bl-dok-form" data-dok-form>{{ csrf_feld() }}
       <input type="hidden" name="ziel" value="{{ dok_ziel }}">
       {% if dok_ziel == 'contract' %}<input type="hidden" name="contract_id" value="{{ dok_preset }}">{% endif %}
 

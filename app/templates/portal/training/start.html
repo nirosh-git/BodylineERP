@@ -27,7 +27,7 @@
 <p class="pt-muted small mb-0">Tragen Sie Gewicht und Wiederholungen ein und haken Sie jeden erledigten Satz ab.
   Die Felder sind mit den Werten vom letzten Mal vorbelegt.</p>
 
-<form method="POST" action="/portal/training/tag/{{ tag.id }}/abschliessen" id="tr-form" data-tr-training="{{ tag.id }}">
+<form method="POST" action="/portal/training/tag/{{ tag.id }}/abschliessen" id="tr-form" data-tr-training="{{ tag.id }}">{{ csrf_feld() }}
   <input type="hidden" name="beginn" value="{{ beginn }}" data-tr-beginn>
 
   {% for v in vorschlaege %}

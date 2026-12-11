@@ -102,14 +102,14 @@
       <a href="/tarif595/belege/{{ active.id }}/beleg" class="btn {{ 'btn-ghost' if active.xml_ok else 'btn-outline-secondary' }}" target="_blank" rel="noopener">{{ ui.icon('printer') }} Rückforderungsbeleg</a>
       {% if active.xml_ok %}<a href="/tarif595/belege/{{ active.id }}/xml" class="btn btn-ghost">{{ ui.icon('download') }} XML 5.0</a>{% endif %}
       <form method="POST" action="/tarif595/belege/{{ active.id }}/storno"
-            onsubmit="return confirm('Beleg Nr. {{ active.invoice_no }} stornieren? Das lässt sich nicht rückgängig machen; die Nummer bleibt vergeben. Für eine Korrektur danach einen neuen Beleg erstellen.')">
+            onsubmit="return confirm('Beleg Nr. {{ active.invoice_no }} stornieren? Das lässt sich nicht rückgängig machen; die Nummer bleibt vergeben. Für eine Korrektur danach einen neuen Beleg erstellen.')">{{ csrf_feld() }}
         <button type="submit" class="btn btn-outline-danger">{{ ui.icon('x-circle') }} Stornieren</button>
       </form>
     {% else %}
-      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/check">
+      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/check">{{ csrf_feld() }}
         <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('search') }} Prüfen</button>
       </form>
-      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/create">
+      <form method="POST" action="/tarif595/contracts/{{ contract.id }}/create">{{ csrf_feld() }}
         <button type="submit" class="btn btn-outline-secondary" {% if not t595.ids_ok or t595.problems %}disabled{% endif %}>{{ ui.icon('receipt') }} Beleg erstellen</button>
       </form>
     {% endif %}
@@ -129,7 +129,7 @@
         </span>
         <span class="small text-muted tabular">{{ b.created_at.strftime('%d.%m.%Y %H:%M') if b.created_at else '' }}</span>
         {% if b.status == 'error' %}
-        <form method="POST" action="/tarif595/belege/{{ b.id }}/storno"><button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('check', 'bl-icon-sm') }} Erledigt</button></form>
+        <form method="POST" action="/tarif595/belege/{{ b.id }}/storno">{{ csrf_feld() }}<button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('check', 'bl-icon-sm') }} Erledigt</button></form>
         {% endif %}
       </li>
       {% endfor %}

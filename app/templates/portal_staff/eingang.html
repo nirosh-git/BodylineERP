@@ -43,7 +43,7 @@
       <a href="/contracts/new?anfrage_id={{ a.id }}" class="btn btn-primary btn-sm">{{ ui.icon('contract') }} Vertrag erfassen</a>
       {% endif %}
       {% if a.art == 'timestop' and a.start and a.bis %}
-      <form method="POST" action="/portal-anfragen/{{ a.id }}/timestop"><button class="btn btn-primary btn-sm">{{ ui.icon('pause') }} Time-Stop eintragen</button></form>
+      <form method="POST" action="/portal-anfragen/{{ a.id }}/timestop">{{ csrf_feld() }}<button class="btn btn-primary btn-sm">{{ ui.icon('pause') }} Time-Stop eintragen</button></form>
       {% endif %}
       {% if a.art == 'kuendigung' and v %}
       <a href="/contracts/{{ v.id }}" class="btn btn-outline-secondary btn-sm">{{ ui.icon('contract') }} Vertrag öffnen</a>
@@ -52,7 +52,7 @@
     {% endif %}
   </div>
   {% if a.status == 'offen' %}
-  <form method="POST" class="mt-3 d-flex flex-wrap gap-2 align-items-end">
+  <form method="POST" class="mt-3 d-flex flex-wrap gap-2 align-items-end">{{ csrf_feld() }}
     <div class="flex-grow-1" style="min-width: 220px;">
       <label class="form-label small mb-1" for="antwort-{{ a.id }}">Antwort an den Kunden (erscheint in der App)</label>
       <input id="antwort-{{ a.id }}" name="antwort" class="form-control form-control-sm" maxlength="1000">

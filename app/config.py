@@ -83,6 +83,17 @@ PORT = _env_int("PORT", 8000)
 # Hinter HTTPS (Cloud) auf "true" setzen, damit das Session-Cookie nur
 # verschlüsselt übertragen wird.
 COOKIE_SECURE = _env_bool("COOKIE_SECURE", False)
+# Weitere Adressen, von denen Formulare kommen dürfen (Komma-getrennt, z.B.
+# "https://erp.bodyline.ch"). Die eigene Adresse und PORTAL_URL gelten immer.
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in _env("CSRF_TRUSTED_ORIGINS").split(",") if o.strip()]
+# Läuft der Server nur auf diesem Rechner? Dann sind die Standard-Passwörter
+# (admin123/empfang123) für die erste Anmeldung erlaubt – danach muss man sie
+# ändern. Im Netzwerk/in der Cloud werden sie nie angenommen.
+NUR_LOKAL = HOST in ("127.0.0.1", "localhost", "::1")
+# Startpasswörter für neue Installationen bzw. zum Ersetzen eines noch
+# gesetzten Standard-Passworts (beim Start). Leer = siehe NUR_LOKAL.
+ADMIN_PASSWORT = _env("BODYLINE_ADMIN_PASSWORT")
+EMPFANG_PASSWORT = _env("BODYLINE_EMPFANG_PASSWORT")
 
 
 def _secret_key() -> str:

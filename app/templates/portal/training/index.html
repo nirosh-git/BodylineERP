@@ -14,7 +14,7 @@
   <h2 class="tr-h2" id="tr-leer-titel">Ihr erster Trainingsplan</h2>
   <p class="pt-muted mb-3">Stellen Sie Ihren Plan aus über 50 Studio-Übungen zusammen und tragen Sie beim Training
     Gewichte und Wiederholungen ein. So sehen Sie Ihre Fortschritte.</p>
-  <form method="POST" action="/portal/training/plaene" class="tr-form">
+  <form method="POST" action="/portal/training/plaene" class="tr-form">{{ csrf_feld() }}
     <label for="tr-plan-name" class="form-label">Name des Plans</label>
     <input id="tr-plan-name" name="name" class="form-control" maxlength="80" required value="Mein Plan" autocomplete="off">
     <button type="submit" class="btn btn-primary w-100 mt-3">{{ ui.icon('plus') }} Ersten Plan erstellen</button>
@@ -30,7 +30,7 @@
     <li><strong>{{ tagname }}:</strong> {{ uebungen | map('first') | join(', ') }}</li>
     {% endfor %}
   </ul>
-  <form method="POST" action="/portal/training/vorlage">
+  <form method="POST" action="/portal/training/vorlage">{{ csrf_feld() }}
     <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('check') }} Vorlage übernehmen</button>
   </form>
 </section>
@@ -81,7 +81,7 @@
   </ul>
   <details class="tr-details mt-2">
     <summary class="btn btn-outline-secondary w-100">{{ ui.icon('plus') }} Neuer Plan</summary>
-    <form method="POST" action="/portal/training/plaene" class="tr-form mt-3">
+    <form method="POST" action="/portal/training/plaene" class="tr-form mt-3">{{ csrf_feld() }}
       <label for="tr-neu-name" class="form-label">Name</label>
       <input id="tr-neu-name" name="name" class="form-control" maxlength="80" required autocomplete="off" placeholder="z. B. Oberkörper / Unterkörper">
       <label for="tr-neu-ziel" class="form-label mt-3">Ziel <span class="pt-muted">(optional)</span></label>
@@ -89,7 +89,7 @@
       <button type="submit" class="btn btn-primary w-100 mt-3">Plan erstellen</button>
     </form>
   </details>
-  <form method="POST" action="/portal/training/vorlage" class="mt-2">
+  <form method="POST" action="/portal/training/vorlage" class="mt-2">{{ csrf_feld() }}
     <button type="submit" class="btn btn-ghost w-100">Vorlage «{{ vorlage_name }}» übernehmen</button>
   </form>
 </section>

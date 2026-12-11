@@ -11,7 +11,7 @@
 
 <div class="bl-bento">
 
-    <form method="POST" action="/system/barcode-generator" class="bl-tile span-6">
+    <form method="POST" action="/system/barcode-generator" class="bl-tile span-6">{{ csrf_feld() }}
         <div class="bl-tile-head">
             <h2 class="bl-tile-title">Barcode erzeugen</h2>
             <span class="bl-tile-icon">{{ ui.icon('barcode') }}</span>

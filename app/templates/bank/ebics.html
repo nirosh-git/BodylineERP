@@ -51,7 +51,7 @@ curl http://127.0.0.1:8077/health</code></pre>
     <span class="bl-status {{ 'is-success' if v and v.parameter_vollstaendig else 'is-muted' }}">{{ 'Erledigt' if v and v.parameter_vollstaendig else 'Offen' }}</span></div>
   <p class="small text-muted">Die Angaben stehen im EBICS-Vertrag bzw. im Begleitschreiben der Bank (Host-ID, URL, Partner-ID/Kunden-ID, User-ID/Teilnehmer-ID).</p>
   {% set gesperrt = stufe != 'neu' %}
-  <form method="post" action="/bank/ebics/verbindung" class="row g-3">
+  <form method="post" action="/bank/ebics/verbindung" class="row g-3">{{ csrf_feld() }}
     <div class="col-md-4"><label class="form-label" for="e-bez">Bezeichnung</label>
       <input type="text" class="form-control" id="e-bez" name="bezeichnung" maxlength="120" value="{{ v.bezeichnung if v and v.bezeichnung else 'Geschäftskonto' }}"></div>
     <div class="col-md-4"><label class="form-label" for="e-bank">Bank</label>
@@ -85,7 +85,7 @@ curl http://127.0.0.1:8077/health</code></pre>
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="s2-title">2. Schlüssel erzeugen, INI/HIA senden</h2>
       <span class="bl-status {{ 'is-success' if idx >= 2 else ('is-info' if idx == 1 else 'is-muted') }}">{{ 'Erledigt' if idx >= 2 else ('INI gesendet' if idx == 1 else 'Offen') }}</span></div>
     <p class="small text-muted">Der Sidecar erzeugt drei Schlüssel (Signatur, Authentifikation, Verschlüsselung), speichert sie verschlüsselt in seinem Ordner <code>keyrings/</code> und sendet die öffentlichen Teile an die Bank.</p>
-    <form method="post" action="/bank/ebics/ini-hia">
+    <form method="post" action="/bank/ebics/ini-hia">{{ csrf_feld() }}
       <button type="submit" class="btn {{ 'btn-primary' if idx in (0, 1) and v and v.parameter_vollstaendig else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and v and v.parameter_vollstaendig and idx < 2) }}>{{ ui.icon('send') }} INI und HIA senden</button>
     </form>
   </section>
@@ -102,7 +102,7 @@ curl http://127.0.0.1:8077/health</code></pre>
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="s4-title">4. Nach der Freischaltung: Bankschlüssel holen</h2>
       <span class="bl-status {{ 'is-success' if idx >= 3 else 'is-muted' }}">{{ 'Aktiv' if idx >= 3 else 'Offen' }}</span></div>
     <p class="small text-muted">Sobald die Bank die Freischaltung bestätigt hat, die öffentlichen Bankschlüssel (HPB) abholen. Danach ist die Verbindung aktiv.</p>
-    <form method="post" action="/bank/ebics/hpb">
+    <form method="post" action="/bank/ebics/hpb">{{ csrf_feld() }}
       <button type="submit" class="btn {{ 'btn-primary' if idx == 2 else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and idx >= 2) }}>{{ ui.icon('download') }} Bankschlüssel abholen (HPB)</button>
     </form>
   </section>
@@ -113,8 +113,8 @@ curl http://127.0.0.1:8077/health</code></pre>
     <p class="small text-muted">Holt den Kontoauszug der letzten 7 Tage (nur lesen, keine Zahlungen). Die Auftragsarten zeigen, ob die Bank camt.053 Version 08 freigeschaltet hat.
       {% if v and v.letzter_abruf %}Letzter Abruf {{ v.letzter_abruf.strftime('%d.%m.%Y %H:%M') }}{% if v.letzte_version %}, camt.053 Version {{ v.letzte_version }}{% endif %}.{% endif %}</p>
     <div class="d-flex gap-2 flex-wrap">
-      <form method="post" action="/bank/ebics/test"><button type="submit" class="btn {{ 'btn-primary' if idx == 3 else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('refresh') }} Testabruf</button></form>
-      <form method="post" action="/bank/ebics/auftragsarten"><button type="submit" class="btn btn-outline-secondary" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('list') }} Auftragsarten prüfen</button></form>
+      <form method="post" action="/bank/ebics/test">{{ csrf_feld() }}<button type="submit" class="btn {{ 'btn-primary' if idx == 3 else 'btn-outline-secondary' }}" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('refresh') }} Testabruf</button></form>
+      <form method="post" action="/bank/ebics/auftragsarten">{{ csrf_feld() }}<button type="submit" class="btn btn-outline-secondary" {{ 'disabled' if not (bereit and idx == 3) }}>{{ ui.icon('list') }} Auftragsarten prüfen</button></form>
     </div>
   </section>
 </div>
@@ -147,7 +147,7 @@ curl http://127.0.0.1:8077/health</code></pre>
 <section class="bl-tile" aria-labelledby="rs-title">
   <div class="bl-tile-head"><h2 class="bl-tile-title" id="rs-title">Verbindung zurücksetzen</h2><span class="bl-tile-icon is-danger">{{ ui.icon('refresh') }}</span></div>
   <p class="small text-muted">Nur nötig, wenn sich die Zugangsdaten ändern oder die Bank neue Schlüssel verlangt. Danach beginnt die Einrichtung mit neuen Schlüsseln von vorn (neue Briefe an die Bank). Bankbewegungen bleiben erhalten.</p>
-  <form method="post" action="/bank/ebics/zuruecksetzen" class="d-flex gap-3 align-items-center flex-wrap" onsubmit="return confirm('Verbindung wirklich zurücksetzen? Die Bank muss danach neu freischalten.');">
+  <form method="post" action="/bank/ebics/zuruecksetzen" class="d-flex gap-3 align-items-center flex-wrap" onsubmit="return confirm('Verbindung wirklich zurücksetzen? Die Bank muss danach neu freischalten.');">{{ csrf_feld() }}
     <div class="form-check"><input class="form-check-input" type="checkbox" id="rs-ok" name="bestaetigt" value="1" required>
       <label class="form-check-label" for="rs-ok">Ich will neue Schlüssel erzeugen</label></div>
     <button type="submit" class="btn btn-outline-danger">{{ ui.icon('refresh') }} Zurücksetzen</button>

@@ -13,7 +13,7 @@
   <a href="/contracts/" class="btn btn-outline-secondary">{{ ui.icon('x') }} Abbrechen</a>
 {% endcall %}
 
-<form method="POST" action="{% if contract %}/contracts/{{ contract.id }}/edit{% else %}/contracts/new{% endif %}">
+<form method="POST" action="{% if contract %}/contracts/{{ contract.id }}/edit{% else %}/contracts/new{% endif %}">{{ csrf_feld() }}
   <div class="row g-4">
     <div class="col-lg-8 d-flex flex-column gap-4">
 

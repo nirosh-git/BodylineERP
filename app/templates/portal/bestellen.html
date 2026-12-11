@@ -7,7 +7,7 @@
 
 {% if fehler %}<div class="pt-alert is-danger" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
 
-<form method="POST" action="/portal/bestellen/{{ angebot.id }}" class="pt-card">
+<form method="POST" action="/portal/bestellen/{{ angebot.id }}" class="pt-card">{{ csrf_feld() }}
   {% if angebot.menge_frei %}
   <label for="menge" class="form-label">Anzahl Eintritte</label>
   <div class="input-group mb-1">

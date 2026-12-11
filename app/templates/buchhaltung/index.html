@@ -4,7 +4,7 @@
 {% block breadcrumb %}<li class="breadcrumb-item active">Buchhaltung</li>{% endblock %}
 {% block content %}
 {% call ui.page_head('Buchhaltung', eyebrow='Finanzen', subtitle=anzahl ~ ' Buchungszeilen · doppelte Buchführung nach KMU-Kontenrahmen', eyebrow_icon='calculator') %}
-  <form method="post" action="/buchhaltung/sync" class="d-inline">
+  <form method="post" action="/buchhaltung/sync" class="d-inline">{{ csrf_feld() }}
     <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Neu abgleichen</button>
   </form>
   <a href="/buchhaltung/treuhand" class="btn btn-primary">{{ ui.icon('download') }} Treuhand-Export</a>

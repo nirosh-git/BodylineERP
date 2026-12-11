@@ -88,7 +88,7 @@
                             <div class="d-inline-flex gap-1 align-items-center">
                                 <a href="/system/users/{{ u.id }}/edit" class="bl-icon-btn" aria-label="{{ u.username }} bearbeiten">{{ ui.icon('edit') }}</a>
                                 {% if u.id != current_user.id %}
-                                <form method="POST" action="/system/users/{{ u.id }}/toggle" class="d-inline">
+                                <form method="POST" action="/system/users/{{ u.id }}/toggle" class="d-inline">{{ csrf_feld() }}
                                     {% if u.is_active %}
                                     <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('x-circle', 'bl-icon-sm') }} Sperren</button>
                                     {% else %}
@@ -111,7 +111,7 @@
             <h2 class="bl-tile-title" id="cat-title">Rubriken</h2>
             <span class="bl-tile-icon">{{ ui.icon('layers') }}</span>
         </div>
-        <form method="POST" action="/system/categories/new" class="mb-4">
+        <form method="POST" action="/system/categories/new" class="mb-4">{{ csrf_feld() }}
             <label class="form-label" for="cat-name">Neue Rubrik</label>
             <div class="d-flex gap-2">
                 <input type="text" id="cat-name" name="name" class="form-control" placeholder="z.B. Firmenabo" required>
@@ -142,7 +142,7 @@
             <h2 class="bl-tile-title" id="besr-title">BESR-Zahlungsimport</h2>
             <span class="bl-tile-icon is-info">{{ ui.icon('upload') }}</span>
         </div>
-        <form method="POST" action="/invoices/besr-import" enctype="multipart/form-data">
+        <form method="POST" action="/invoices/besr-import" enctype="multipart/form-data">{{ csrf_feld() }}
             <label class="form-label" for="besr-file">BESR- oder MT940-Datei</label>
             <input type="file" id="besr-file" name="file" class="form-control" accept=".txt,.v11,.mt940">
             <div class="form-text">Formate: BESR Typ 3, MT940, CSV (Ref;Betrag;Datum)</div>
@@ -157,7 +157,7 @@
             <span class="bl-tile-icon is-success">{{ ui.icon('database') }}</span>
         </div>
         <p class="text-muted small">Sichert alle Datenbanken konsistent als ZIP-Datei und lädt sie herunter. Eine Kopie bleibt im Backup-Ordner.</p>
-        <form method="POST" action="/system/backup">
+        <form method="POST" action="/system/backup">{{ csrf_feld() }}
             <button type="submit" class="btn btn-outline-secondary w-100">{{ ui.icon('download') }} Backup erstellen</button>
         </form>
     </section>

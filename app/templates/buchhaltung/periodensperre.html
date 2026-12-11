@@ -8,7 +8,7 @@
 <div class="bl-bento bl-stagger">
   <section class="bl-tile span-5" aria-labelledby="ps-title">
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="ps-title">Periode abschliessen</h2><span class="bl-tile-icon is-warning">{{ ui.icon('key') }}</span></div>
-    <form method="post" action="/buchhaltung/periodensperre" class="row g-3">
+    <form method="post" action="/buchhaltung/periodensperre" class="row g-3">{{ csrf_feld() }}
       <div class="col-12"><label class="form-label" for="p-bis">Gesperrt bis und mit</label>
         <input type="date" class="form-control" id="p-bis" name="gesperrt_bis" value="{{ (aktuell.gesperrt_bis if aktuell and aktuell.gesperrt_bis > vorschlag else vorschlag) }}" required></div>
       <div class="col-12"><label class="form-label" for="p-notiz">Notiz</label>

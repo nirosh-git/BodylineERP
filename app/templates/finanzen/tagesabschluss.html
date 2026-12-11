@@ -87,7 +87,7 @@
             <h2 class="bl-tile-title" id="close-title">Kasse abschliessen</h2>
             <span class="bl-tile-icon is-warning">{{ ui.icon('vault') }}</span>
         </div>
-        <form method="POST" action="/finanzen/tagesabschluss">
+        <form method="POST" action="/finanzen/tagesabschluss">{{ csrf_feld() }}
             <input type="hidden" name="close_date" value="{{ target_date.isoformat() }}">
 
             <div class="row g-3">

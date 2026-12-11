@@ -55,7 +55,7 @@
     <div class="d-flex flex-wrap gap-2 mt-4">
       <a href="/contracts/{{ contract.id }}/edit" class="btn btn-primary">{{ ui.icon('edit') }} Bearbeiten</a>
       {% if contract.is_active %}
-      <form method="POST" action="/contracts/{{ contract.id }}/terminate">
+      <form method="POST" action="/contracts/{{ contract.id }}/terminate">{{ csrf_feld() }}
         <button type="submit" class="btn btn-outline-danger"
                 onclick="return confirm('Vertrag wirklich beenden?')">{{ ui.icon('x-circle') }} Beenden</button>
       </form>

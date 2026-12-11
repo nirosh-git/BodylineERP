@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
 from app.models.member import Category
-from app.auth import require_buero, require_empfang, hash_password, get_current_user_optional
+from app.auth import require_buero, require_empfang, require_login, hash_password, get_current_user_optional, passwort_mangel
 import os
 import shutil
 from datetime import datetime
@@ -62,19 +62,27 @@ async def user_create(
     db: Session = Depends(get_db),
     current_user=Depends(require_buero)
 ):
-    existing = db.query(User).filter(User.username == username).first()
-    if existing:
+    username = username.strip()
+    errors = []
+    if db.query(User).filter(User.username == username).first():
+        errors.append(f"Benutzername '{username}' existiert bereits")
+    mangel = passwort_mangel(password, username)
+    if mangel:
+        errors.append(mangel)
+    if errors:
         return templates.TemplateResponse("system/user_form.html", {
             "request": request,
             "edit_user": None,
             "current_user": current_user,
-            "errors": [f"Benutzername '{username}' existiert bereits"],
-        })
+            "errors": errors,
+        }, status_code=400)
     user = User(
         username=username,
         password_hash=hash_password(password),
         full_name=full_name or None,
         role=role,
+        # Das Büro kennt das Startpasswort → beim ersten Login selbst ändern
+        muss_passwort_aendern=True,
     )
     db.add(user)
     db.commit()
@@ -101,6 +109,7 @@ async def user_edit(
 
 @router.post("/users/{user_id}/edit")
 async def user_update(
+    request: Request,
     user_id: int,
     username: str = Form(...),
     password: str = Form(""),
@@ -112,11 +121,24 @@ async def user_update(
     edit_user = db.query(User).filter(User.id == user_id).first()
     if not edit_user:
         raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
+    username = username.strip()
+    if password:
+        mangel = passwort_mangel(password, username)
+        if mangel:
+            return templates.TemplateResponse("system/user_form.html", {
+                "request": request,
+                "edit_user": edit_user,
+                "current_user": current_user,
+                "errors": [mangel],
+            }, status_code=400)
     edit_user.username = username
     edit_user.full_name = full_name or None
     edit_user.role = role
     if password:
         edit_user.password_hash = hash_password(password)
+        # Neues Passwort vom Büro für jemand anderen → beim nächsten Login ändern.
+        # (Damit ist auch jede offene Sitzung dieses Benutzers beendet.)
+        edit_user.muss_passwort_aendern = edit_user.id != current_user.id
     db.commit()
     return RedirectResponse(url="/system/", status_code=302)
 
@@ -202,7 +224,7 @@ async def create_backup(
 async def change_password_page(
     request: Request,
     db: Session = Depends(get_db),
-    current_user=Depends(require_empfang)
+    current_user=Depends(require_login)
 ):
     return templates.TemplateResponse("system/change_password.html", {
         "request": request,
@@ -213,22 +235,26 @@ async def change_password_page(
 
 
 @router.post("/password")
-async def change_password(
+def change_password(
     request: Request,
     old_password: str = Form(...),
     new_password: str = Form(...),
     confirm_password: str = Form(...),
     db: Session = Depends(get_db),
-    current_user=Depends(require_empfang)
+    current_user=Depends(require_login)
 ):
     from app.auth import verify_password
+    from app.routers.auth import session_cookie_setzen
     errors = []
     if not verify_password(old_password, current_user.password_hash):
-        errors.append("Aktuelles Passwort ist falsch")
+        errors.append("Das aktuelle Passwort stimmt nicht.")
     if new_password != confirm_password:
-        errors.append("Neue Passwörter stimmen nicht überein")
-    if len(new_password) < 6:
-        errors.append("Passwort muss mindestens 6 Zeichen lang sein")
+        errors.append("Die neuen Passwörter stimmen nicht überein.")
+    mangel = passwort_mangel(new_password, current_user.username)
+    if mangel:
+        errors.append(mangel)
+    elif new_password == old_password:
+        errors.append("Das neue Passwort muss sich vom bisherigen unterscheiden.")
 
     if errors:
         return templates.TemplateResponse("system/change_password.html", {
@@ -236,16 +262,20 @@ async def change_password(
             "current_user": current_user,
             "errors": errors,
             "success": False,
-        })
+        }, status_code=400)
 
     current_user.password_hash = hash_password(new_password)
+    current_user.muss_passwort_aendern = False
     db.commit()
-    return templates.TemplateResponse("system/change_password.html", {
+    # Andere Sitzungen dieses Benutzers sind jetzt ungültig – diese bleibt angemeldet
+    response = templates.TemplateResponse("system/change_password.html", {
         "request": request,
         "current_user": current_user,
         "errors": [],
         "success": True,
     })
+    session_cookie_setzen(response, current_user)
+    return response
 
 
 @router.get("/barcode-generator", response_class=HTMLResponse)

@@ -20,7 +20,7 @@
 </div>
 {% endif %}
 
-<form method="POST" action="{% if ctype %}/contracts/types/{{ ctype.id }}/edit{% else %}/contracts/types/new{% endif %}">
+<form method="POST" action="{% if ctype %}/contracts/types/{{ ctype.id }}/edit{% else %}/contracts/types/new{% endif %}">{{ csrf_feld() }}
   <div class="bl-bento">
 
     <section class="bl-tile span-7" aria-labelledby="sec-base">

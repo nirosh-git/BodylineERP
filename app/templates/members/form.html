@@ -30,7 +30,7 @@
 {% endif %}
 
 <form method="POST" action="{% if member %}/members/{{ member.id }}/edit{% else %}/members/new{% endif %}"
-      enctype="multipart/form-data" id="member-form">
+      enctype="multipart/form-data" id="member-form">{{ csrf_feld() }}
 
     <div class="row g-4">
         {# ── Linke Spalte: Foto, Kundennummer, Rolle ── #}

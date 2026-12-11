@@ -55,6 +55,60 @@ async def auto_checkout_loop():
         await asyncio.sleep(60)
 
 
+def _benutzer_sicherstellen() -> None:
+    """Erste Benutzer anlegen und Standard-Passwörter entschärfen.
+
+    - Neue Installation: «admin» (Büro) und «empfang». Passwort aus
+      BODYLINE_ADMIN_PASSWORT / BODYLINE_EMPFANG_PASSWORT; sonst lokal
+      admin123/empfang123, im Netzwerk ein Zufallspasswort (einmal im Log).
+    - Bestehende Benutzer mit Standard-Passwort müssen es beim nächsten Login
+      ändern. Ist die Umgebungsvariable gesetzt, wird es beim Start ersetzt.
+    """
+    import logging
+    import secrets as _secrets
+    from app import config
+    from app.auth import hash_password, ist_standard_passwort
+    from app.database import SessionLocal
+    from app.models.user import User
+
+    log = logging.getLogger("bodyline.auth")
+    db = SessionLocal()
+    try:
+        for name, rolle, voll, std, env_pw, env_name in (
+                ("admin", 2, "Administrator", "admin123", config.ADMIN_PASSWORT, "BODYLINE_ADMIN_PASSWORT"),
+                ("empfang", 1, "Empfang", "empfang123", config.EMPFANG_PASSWORT, "BODYLINE_EMPFANG_PASSWORT")):
+            user = db.query(User).filter(User.username == name).first()
+            if not user:
+                if env_pw:
+                    pw, muss = env_pw, False
+                elif config.NUR_LOKAL:
+                    pw, muss = std, True
+                else:
+                    pw, muss = _secrets.token_urlsafe(12), True
+                    print(f"Erstes Passwort fuer Benutzer '{name}': {pw}  (beim ersten Login aendern)", flush=True)
+                db.add(User(username=name, password_hash=hash_password(pw), role=rolle,
+                            full_name=voll, muss_passwort_aendern=muss))
+                continue
+            if user.is_active and (env_pw or not user.muss_passwort_aendern) and ist_standard_passwort(user):
+                if env_pw:
+                    user.password_hash = hash_password(env_pw)
+                    user.muss_passwort_aendern = False
+                    log.warning("Standard-Passwort von '%s' durch %s ersetzt.", user.username, env_name)
+                else:
+                    user.muss_passwort_aendern = True
+                    log.warning("Benutzer '%s' hat noch das Standard-Passwort - muss beim naechsten Login "
+                                "geaendert werden.", user.username)
+        # Andere Benutzer (selbst angelegt) mit Standard-Passwort ebenfalls markieren
+        for user in db.query(User).filter(User.is_active == True,  # noqa: E712
+                                          User.username.notin_(("admin", "empfang")),
+                                          User.muss_passwort_aendern == False).all():  # noqa: E712
+            if ist_standard_passwort(user):
+                user.muss_passwort_aendern = True
+        db.commit()
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Create all tables
@@ -83,36 +137,8 @@ async def lifespan(app: FastAPI):
     finally:
         _db.close()
 
-    # Create default admin user if not exists
-    from app.database import SessionLocal
-    from app.models.user import User
-    from app.auth import hash_password
-
-    db = SessionLocal()
-    try:
-        admin = db.query(User).filter(User.username == "admin").first()
-        if not admin:
-            admin = User(
-                username="admin",
-                password_hash=hash_password("admin123"),
-                role=2,
-                full_name="Administrator",
-            )
-            db.add(admin)
-
-        empfang = db.query(User).filter(User.username == "empfang").first()
-        if not empfang:
-            empfang = User(
-                username="empfang",
-                password_hash=hash_password("empfang123"),
-                role=1,
-                full_name="Empfang",
-            )
-            db.add(empfang)
-
-        db.commit()
-    finally:
-        db.close()
+    # Standard-Benutzer anlegen bzw. Standard-Passwörter absichern
+    _benutzer_sicherstellen()
 
     # Start background auto-checkout task
     task = asyncio.create_task(auto_checkout_loop())
@@ -136,12 +162,19 @@ async def lifespan(app: FastAPI):
             pass
 
 
+from fastapi import Depends as _Depends  # noqa: E402
+from app.security import CsrfFehler, SicherheitsMiddleware, csrf_fehler_antwort, csrf_pruefen  # noqa: E402
+
 app = FastAPI(
     title="Bodyline ERP",
     description="Fitness Center Management System",
     version="1.0.0",
     lifespan=lifespan,
+    # Jede POST/PUT/PATCH/DELETE-Anfrage braucht ein gültiges CSRF-Token
+    dependencies=[_Depends(csrf_pruefen)],
 )
+app.add_middleware(SicherheitsMiddleware)
+app.add_exception_handler(CsrfFehler, csrf_fehler_antwort)
 
 # Mount static files (aus dem Bundle)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "app", "static")), name="static")
@@ -185,6 +218,8 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
     user = get_current_user_optional(request, db)
     if not user:
         return RedirectResponse(url="/auth/login", status_code=302)
+    if user.muss_passwort_aendern:
+        return RedirectResponse(url="/system/password", status_code=302)
 
     from app.models.member import Member
     from app.models.contract import MemberContract

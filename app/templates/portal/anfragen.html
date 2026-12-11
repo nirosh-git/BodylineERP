@@ -23,7 +23,7 @@
         </div>
         {% if a.antwort %}<div class="small mt-1">{{ ui.icon('mail', 'bl-icon-sm') }} {{ a.antwort }}</div>{% endif %}
         {% if a.status == 'offen' %}
-        <form method="POST" action="/portal/anfragen/{{ a.id }}/zurueckziehen" class="mt-1">
+        <form method="POST" action="/portal/anfragen/{{ a.id }}/zurueckziehen" class="mt-1">{{ csrf_feld() }}
           <button type="submit" class="btn btn-ghost btn-sm px-0">Zurückziehen</button>
         </form>
         {% endif %}

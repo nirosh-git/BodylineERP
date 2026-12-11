@@ -5,7 +5,7 @@
 {% block content %}
 {% set zurueck = '/bank/?status=' ~ status ~ '&richtung=' ~ richtung ~ '&q=' ~ (q | urlencode) ~ '&von=' ~ von ~ '&bis=' ~ bis %}
 {% call ui.page_head('Bankabgleich', eyebrow='Finanzen', subtitle='Kontoauszüge (camt) mit offenen Rechnungen abgleichen', eyebrow_icon='bank') %}
-  <form method="post" action="/bank/auto" class="d-inline">
+  <form method="post" action="/bank/auto" class="d-inline">{{ csrf_feld() }}
     <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('refresh') }} Automatisch zuordnen</button>
   </form>
   {% if ebics_aktiv %}
@@ -19,7 +19,7 @@
 {% if ebics_aktiv %}
 <section class="bl-tile mb-3 collapse" id="abruf" aria-labelledby="abruf-title">
   <div class="bl-tile-head"><h2 class="bl-tile-title" id="abruf-title">Kontoauszüge per EBICS abrufen</h2><span class="bl-tile-icon is-info">{{ ui.icon('bank') }}</span></div>
-  <form method="post" action="/bank/abrufen" class="row g-3 align-items-end">
+  <form method="post" action="/bank/abrufen" class="row g-3 align-items-end">{{ csrf_feld() }}
     <div class="col-sm-4 col-md-3"><label class="form-label" for="a-von">Von</label>
       <input type="date" class="form-control" id="a-von" name="von" value="{{ abruf_von }}"></div>
     <div class="col-sm-4 col-md-3"><label class="form-label" for="a-bis">Bis</label>
@@ -44,7 +44,7 @@
 
   <section class="bl-tile span-12" aria-labelledby="up-title">
     <div class="bl-tile-head"><h2 class="bl-tile-title" id="up-title">Auszug hochladen</h2><span class="bl-tile-icon">{{ ui.icon('upload') }}</span></div>
-    <form method="post" action="/bank/upload" enctype="multipart/form-data" class="row g-3 align-items-end">
+    <form method="post" action="/bank/upload" enctype="multipart/form-data" class="row g-3 align-items-end">{{ csrf_feld() }}
       <div class="col-md-8"><label class="form-label" for="u-file">Datei aus dem E-Banking</label>
         <input type="file" class="form-control" id="u-file" name="file" accept=".xml,.zip,.csv,.xlsx,.xls" required>
         <div class="form-text">camt.053 / camt.054 als XML oder ZIP (Version 04 oder 08), oder CSV/Excel. Doppelte werden erkannt.</div></div>
@@ -98,7 +98,7 @@
           {% set vs = vorschlaege.get(b.id) %}
           {% if vs and vs.hinweis %}<div class="text-warning mb-1">{{ ui.icon('alert', 'bl-icon-sm') }} {{ vs.hinweis }}</div>{% endif %}
           {% for inv, score, gruende in (vs.treffer if vs else []) %}
-          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="mb-1">
+          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="mb-1">{{ csrf_feld() }}
             <input type="hidden" name="invoice_id" value="{{ inv.id }}"><input type="hidden" name="back" value="{{ zurueck }}">
             <button type="submit" class="btn btn-ghost btn-sm text-start" title="Trefferpunkte {{ score }}">
               {{ ui.icon('check', 'bl-icon-sm') }} <span class="tabular">{{ inv.invoice_nr }}</span>
@@ -106,7 +106,7 @@
               <span class="text-muted">({{ gruende | join(', ') }})</span></button>
           </form>
           {% endfor %}
-          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="d-flex gap-1">
+          <form method="post" action="/bank/bewegung/{{ b.id }}/zuordnen" class="d-flex gap-1">{{ csrf_feld() }}
             <input type="hidden" name="back" value="{{ zurueck }}">
             <label class="visually-hidden" for="inv-{{ b.id }}">Rechnung wählen</label>
             <select class="form-select form-select-sm" id="inv-{{ b.id }}" name="invoice_id" required>
@@ -121,15 +121,15 @@
       </td>
       <td class="text-end text-nowrap">
         {% if b.status == 'zugeordnet' %}
-        <form method="post" action="/bank/bewegung/{{ b.id }}/rueckgaengig" onsubmit="return confirm('Zuordnung aufheben? Die erzeugte Zahlung wird gelöscht.');">
+        <form method="post" action="/bank/bewegung/{{ b.id }}/rueckgaengig" onsubmit="return confirm('Zuordnung aufheben? Die erzeugte Zahlung wird gelöscht.');">{{ csrf_feld() }}
           <input type="hidden" name="back" value="{{ zurueck }}">
           <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('arrow-left') }} Rückgängig</button></form>
         {% elif b.status == 'ignoriert' %}
-        <form method="post" action="/bank/bewegung/{{ b.id }}/oeffnen">
+        <form method="post" action="/bank/bewegung/{{ b.id }}/oeffnen">{{ csrf_feld() }}
           <input type="hidden" name="back" value="{{ zurueck }}">
           <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('refresh') }} Wieder öffnen</button></form>
         {% else %}
-        <form method="post" action="/bank/bewegung/{{ b.id }}/ignorieren">
+        <form method="post" action="/bank/bewegung/{{ b.id }}/ignorieren">{{ csrf_feld() }}
           <input type="hidden" name="back" value="{{ zurueck }}">
           <button type="submit" class="btn btn-ghost btn-sm">{{ ui.icon('x-circle') }} Ignorieren</button></form>
         {% endif %}

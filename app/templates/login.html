@@ -3,6 +3,7 @@
 <html lang="de-CH" data-theme="dark">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Anmelden – Bodyline</title>
     <script>(function(){try{var t=localStorage.getItem('bl-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
@@ -43,17 +44,17 @@
             </div>
             {% endif %}
 
-            <form method="POST" action="/auth/login" class="d-grid gap-3">
+            <form method="POST" action="/auth/login" class="d-grid gap-3">{{ csrf_feld() }}
                 <div>
                     <label class="form-label" for="username">Benutzername</label>
                     <input type="text" id="username" name="username" class="form-control form-control-lg"
-                           autocomplete="username" autofocus required>
+                           autocomplete="username" value="{{ username or '' }}" {% if not username %}autofocus{% endif %} required>
                 </div>
                 <div>
                     <label class="form-label" for="password">Passwort</label>
                     <div class="position-relative">
                         <input type="password" id="password" name="password" class="form-control form-control-lg pe-5"
-                               autocomplete="current-password" required>
+                               autocomplete="current-password" {% if username %}autofocus{% endif %} required>
                         <button type="button" class="bl-icon-btn position-absolute top-50 end-0 translate-middle-y me-1"
                                 id="pw-toggle" aria-label="Passwort anzeigen" aria-pressed="false">{{ ui.icon('key') }}</button>
                     </div>

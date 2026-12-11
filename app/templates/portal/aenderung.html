@@ -8,7 +8,7 @@
 
 {% if fehler %}<div class="pt-alert is-danger" role="alert">{{ ui.icon('x-circle') }}<div>{{ fehler }}</div></div>{% endif %}
 
-<form method="POST" action="/portal/abo/{{ vertrag.id }}/aenderung" class="pt-card">
+<form method="POST" action="/portal/abo/{{ vertrag.id }}/aenderung" class="pt-card">{{ csrf_feld() }}
   <fieldset class="mb-3">
     <legend class="form-label fs-6">Was möchten Sie?</legend>
     {% for key, label in arten.items() %}

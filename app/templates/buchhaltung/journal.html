@@ -11,7 +11,7 @@
 
 <section class="bl-tile mb-3 collapse" id="neu" aria-labelledby="neu-title">
   <div class="bl-tile-head"><h2 class="bl-tile-title" id="neu-title">Manuelle Buchung</h2><span class="bl-tile-icon">{{ ui.icon('edit') }}</span></div>
-  <form method="post" action="/buchhaltung/journal/neu" class="row g-3">
+  <form method="post" action="/buchhaltung/journal/neu" class="row g-3">{{ csrf_feld() }}
     <div class="col-md-2"><label class="form-label" for="b-datum">Datum</label>
       <input type="date" class="form-control" id="b-datum" name="datum" value="{{ heute }}" required></div>
     <div class="col-md-2"><label class="form-label" for="b-beleg">Beleg-Nr.</label>
@@ -75,7 +75,7 @@
       <td class="small text-nowrap">{% if b.mwst_code %}{{ b.mwst_code }}{% if b.mwst_satz %} {{ '%g' % b.mwst_satz }}%{% endif %}{% if b.mwst_rolle == 'steuer' %} · Steuer{% endif %}{% endif %}</td>
       <td class="small">{% if b.manuell %}<span class="badge bg-info">manuell</span>{% else %}<span class="badge bg-secondary">{{ b.herkunft_art }}</span>{% endif %}{% if b.ist_gegenbuchung %} <span class="badge bg-warning">Gegenbuchung</span>{% endif %}</td>
       <td class="text-end">{% if b.manuell and not b.storniert %}
-        <form method="post" action="/buchhaltung/buchung/{{ b.id }}/storno" onsubmit="return confirm('Buchung stornieren?');">
+        <form method="post" action="/buchhaltung/buchung/{{ b.id }}/storno" onsubmit="return confirm('Buchung stornieren?');">{{ csrf_feld() }}
           <input type="hidden" name="back" value="/buchhaltung/journal?von={{ von }}&bis={{ bis }}">
           <button type="submit" class="bl-icon-btn" aria-label="Buchung stornieren">{{ ui.icon('x-circle') }}</button></form>{% endif %}</td>
     </tr>
