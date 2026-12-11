@@ -284,9 +284,18 @@ async def member_detail(
         VertragsDokument.member_id == member_id, VertragsDokument.geloescht_am.is_(None)
     ).order_by(VertragsDokument.unterschrieben_am.desc(), VertragsDokument.id.desc()).all()
 
+    from app.models.checkin import CheckIn
+    offener_checkin = db.query(CheckIn).filter(
+        CheckIn.member_id == member_id, CheckIn.checkout_time.is_(None)).first()
+    from app.routers.checkin import faelliger_betrag
+    checkin_meldung = {"ein": "Eingecheckt.", "aus": "Ausgecheckt."}.get(request.query_params.get("checkin", ""))
+
     return templates.TemplateResponse("members/detail.html", {
         "request": request,
         "member": member,
+        "offener_checkin": offener_checkin,
+        "checkin_meldung": checkin_meldung,
+        "faellig_betrag": faelliger_betrag(db, member_id),
         "contracts": contracts,
         "dokumente": dokumente,
         "portal_sitzungen": portal_sitzungen,
@@ -509,9 +518,10 @@ async def member_auswertung_pdf(
 @router.get("/api/search")
 async def api_search_members(
     q: str = Query(default=""),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(require_empfang)
 ):
-    """API endpoint for live search (used in checkin terminal)"""
+    """Live-Suche für die Befehlspalette (Ctrl+K) – nur für Mitarbeiter."""
     if len(q) < 2:
         return []
     like = f"%{q}%"

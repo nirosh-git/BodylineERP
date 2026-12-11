@@ -244,6 +244,9 @@ def test_fetch_bekommt_json_fehler_und_kiosk_scan_mit_header():
     assert r.status_code == 403 and r.headers["content-type"].startswith("application/json")
     assert '"ok":false' in r.text.replace(" ", "")
     r = c.post("/checkin/scan", data={"barcode": "gibtsnicht"})
+    assert r.status_code == 401        # gültiges Token, aber kein freigeschaltetes Gerät
+    c = _login()
+    r = c.post("/checkin/scan", data={"barcode": "gibtsnicht"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
     # Kiosk-Seite liefert das Token im meta-Tag
     seite = c.get("/checkin/terminal").text

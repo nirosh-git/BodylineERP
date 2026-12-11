@@ -58,6 +58,35 @@ ersetzen sie ein noch gesetztes Standard-Passwort. Bei einer neuen Installation
 ohne diese Variablen erzeugt der Server im Netzwerkbetrieb ein Zufallspasswort
 und schreibt es einmal ins Log.
 
+## Check-in-Kiosk und Fotos
+
+- Der Kiosk (`/checkin/terminal`) und seine Schnittstellen (`/checkin/scan`,
+  `/checkin/present-count`, `/checkin/present-list-api`) laufen nur
+  - mit ERP-Anmeldung (jede Rolle, auch «Terminal»), oder
+  - auf einem **freigeschalteten Gerät**: angemeldet den Kiosk öffnen →
+    «Gerät freischalten». Das Gerät bekommt ein Cookie `bl_kiosk` (400 Tage),
+    gespeichert wird nur ein Hash (`kiosk_geraete`). Die Mitarbeiter-Anmeldung
+    auf dem Gerät wird dabei beendet.
+- Das Büro sieht und sperrt Geräte unter System → Kiosk-Geräte.
+- Konten mit Rolle «Terminal» landen nach der Anmeldung direkt am Kiosk und
+  sehen kein Dashboard.
+- Am Kiosk nur Kundennummer, QR-Ausweis oder gedruckter Barcode `BL000123` –
+  keine nackte interne ID mehr (sonst liesse sich 1, 2, 3 … durchprobieren).
+- Kein offener Betrag auf dem Bildschirm («Offene Rechnung»); die Leiste
+  «Gerade im Studio» zeigt nur «Vorname N.» ohne Foto.
+- Mitgliederfotos `/uploads/photos/…` nur mit Kiosk-Zugang oder ERP-Anmeldung;
+  Kunden sehen ihr eigenes Foto über `/portal/foto`. Der Rest von `/uploads`
+  wird nicht mehr ausgeliefert.
+- Mitgliedersuche `/members/api/search` nur für Empfang/Büro.
+
+Zutrittsregeln am Kiosk:
+- Rot wegen Geld nur bei **fälligen** Rechnungen (Fälligkeit vorbei, ohne
+  Datum, oder gemahnt). Raten mit späterem Datum sperren nicht.
+- Bei Rot wird nichts erfasst und kein Punkt abgezogen. Der Empfang kann auf
+  der Mitgliederseite «Einchecken» (auch trotz Rot, mit Rückfrage).
+- Zweiter Scan innerhalb `KIOSK_DOPPELSCAN_SEK` (Standard 120 s) → «Schon da»,
+  kein Auschecken.
+
 ## Noch offen vor dem Cloud-Betrieb
 
 - `COOKIE_SECURE=true` setzen (nur über HTTPS).

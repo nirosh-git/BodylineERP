@@ -38,7 +38,7 @@ def _fehler(request: Request, text: str, status: int = 401, username: str = ""):
 async def login_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user_optional(request, db)
     if user:
-        return RedirectResponse(url="/dashboard", status_code=302)
+        return RedirectResponse(url="/dashboard" if user.role >= 1 else "/checkin/terminal", status_code=302)
     return templates.TemplateResponse("login.html", {"request": request, "error": None})
 
 
@@ -73,7 +73,10 @@ def login(
     user.last_login = datetime.now()
     db.commit()
 
-    ziel = PASSWORT_SEITE if user.muss_passwort_aendern else "/dashboard"
+    if user.muss_passwort_aendern:
+        ziel = PASSWORT_SEITE
+    else:
+        ziel = "/dashboard" if user.role >= 1 else "/checkin/terminal"
     response = RedirectResponse(url=ziel, status_code=302)
     session_cookie_setzen(response, user)
     return response

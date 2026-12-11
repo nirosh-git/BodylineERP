@@ -162,6 +162,32 @@
         </form>
     </section>
 
+    {# ── Kiosk-Geräte ── #}
+    <section class="bl-tile span-4" id="kiosk" aria-labelledby="kiosk-title">
+        <div class="bl-tile-head">
+            <h2 class="bl-tile-title" id="kiosk-title">Kiosk-Geräte</h2>
+            <span class="bl-tile-icon">{{ ui.icon('scan') }}</span>
+        </div>
+        <p class="text-muted small">Der Check-in-Kiosk läuft nur auf freigeschalteten Geräten. Freischalten: auf dem Gerät anmelden, <a href="/checkin/terminal">Kiosk</a> öffnen, «Gerät freischalten» wählen.</p>
+        {% if kiosk_geraete %}
+        <ul class="bl-feed small">
+            {% for g in kiosk_geraete %}
+            <li>
+                <span class="flex-grow-1 min-w-0">
+                    <strong class="d-block text-truncate">{{ g.name }}</strong>
+                    <span class="text-muted">seit {{ g.erstellt_am.strftime('%d.%m.%Y') }}{% if g.erstellt_von %} · {{ g.erstellt_von }}{% endif %}{% if g.zuletzt_am %} · zuletzt {{ g.zuletzt_am.strftime('%d.%m.%Y %H:%M') }}{% endif %}</span>
+                </span>
+                <form method="POST" action="/checkin/geraet/{{ g.id }}/sperren" onsubmit="return confirm('Kiosk «{{ g.name }}» sperren? Das Gerät muss danach neu freigeschaltet werden.')">{{ csrf_feld() }}
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Sperren</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="small mb-0">Noch kein Gerät freigeschaltet.</p>
+        {% endif %}
+    </section>
+
     {# ── Systeminfo ── #}
     <section class="bl-tile span-4" aria-labelledby="info-title">
         <div class="bl-tile-head">

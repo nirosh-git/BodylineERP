@@ -1,4 +1,4 @@
-from .user import User, LoginVersuch
+from .user import User, LoginVersuch, KioskGeraet
 from .member import Member, Category, MemberCategory
 from .article import Article
 from .contract import ContractType, MemberContract

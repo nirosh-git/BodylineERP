@@ -49,6 +49,8 @@ function formatCHF(amount) {
 // ── Form: prevent double-submit ────────────────────────────────────────────
 document.addEventListener('submit', e => {
     const form = e.target;
+    // «Abbrechen» in einer Bestätigung (onsubmit="return confirm(…)") oder GET-Formular (Filter, Download)
+    if (e.defaultPrevented || (form.method || 'get').toLowerCase() !== 'post') return;
     if (form.dataset.submitted) {
         e.preventDefault();
         return;
@@ -56,13 +58,14 @@ document.addEventListener('submit', e => {
     form.dataset.submitted = 'true';
     const btn = form.querySelector('[type=submit]');
     if (btn) {
+        if (!btn.dataset.originalHtml) btn.dataset.originalHtml = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Wird gespeichert…';
     }
     // Re-enable after 5s as safety net
     setTimeout(() => {
         delete form.dataset.submitted;
-        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalText || 'Speichern'; }
+        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalHtml || btn.dataset.originalText || 'Speichern'; }
     }, 5000);
 });
 

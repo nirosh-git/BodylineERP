@@ -338,12 +338,20 @@ def test_qr_ausweis_checkin_und_ersetzen():
     s.close()
     assert pa.qr_lesen(qr) is not None and pa.qr_lesen(qr[:-1] + ("A" if qr[-1] != "A" else "B")) is None
     assert pa.qr_lesen(qr.replace(".", "-").lower()) is not None   # Scanner-Tastaturlayout
-    kiosk = _anon()
+    kiosk = _client()   # Gerät freischalten: danach Kiosk ohne Mitarbeiter-Anmeldung
+    assert kiosk.post("/checkin/geraet/freischalten", data={"name": "Test"}).status_code == 303
     r = kiosk.post("/checkin/scan", data={"barcode": qr})
     d = json.loads(r.text)
-    assert d["member_id"] == AID and d["action"] == "checkin", d
+    # Rechnung erst in 30 Tagen fällig → grün, eingecheckt
+    assert d["member_id"] == AID and d["action"] == "checkin" and d["status"] == "green", d
     r = kiosk.post("/checkin/scan", data={"barcode": qr})
-    assert json.loads(r.text)["action"] == "checkout"
+    assert json.loads(r.text)["action"] == "bereits"     # Doppelscan checkt nicht gleich aus
+    alt, config.KIOSK_DOPPELSCAN_SEK = config.KIOSK_DOPPELSCAN_SEK, 0
+    try:
+        r = kiosk.post("/checkin/scan", data={"barcode": qr})
+        assert json.loads(r.text)["action"] == "checkout"
+    finally:
+        config.KIOSK_DOPPELSCAN_SEK = alt
     staff = _client()
     assert staff.post(f"/members/{AID}/portal/qr-ersetzen").status_code == 303
     d = json.loads(kiosk.post("/checkin/scan", data={"barcode": qr}).text)

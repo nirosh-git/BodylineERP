@@ -12,6 +12,9 @@
 {% set open_invoices = invoices | selectattr('open_amount', 'gt', 0) | list %}
 {% set is_birthday = member.geburtsdatum and member.geburtsdatum.month == today.month and member.geburtsdatum.day == today.day %}
 
+{% if checkin_meldung %}
+<div class="alert alert-success d-flex align-items-center gap-2" role="status">{{ ui.icon('check-circle') }} {{ checkin_meldung }}</div>
+{% endif %}
 <div class="bl-bento bl-stagger">
 
     {# ── Profil-Hero ── #}
@@ -61,6 +64,16 @@
 
         <div class="d-flex flex-wrap gap-2 mt-auto pt-4">
             <a href="/members/{{ member.id }}/edit" class="btn btn-primary">{{ ui.icon('edit') }} Bearbeiten</a>
+            {% if member.is_active %}
+            {% set checkin_warnung = None if offener_checkin else ('Kein gültiger Vertrag' if not current_contract else ('Fällige Rechnung offen' if faellig_betrag > 0 else None)) %}
+            <form method="POST" action="/checkin/manuell/{{ member.id }}" class="d-inline"{% if checkin_warnung %} onsubmit="return confirm('{{ checkin_warnung }} – trotzdem einchecken?')"{% endif %}>{{ csrf_feld() }}
+                {% if offener_checkin %}
+                <button type="submit" class="btn btn-outline-secondary" title="Im Studio seit {{ offener_checkin.checkin_time.strftime('%H:%M') }}">{{ ui.icon('door') }} Auschecken</button>
+                {% else %}
+                <button type="submit" class="btn btn-outline-secondary">{{ ui.icon('scan') }} Einchecken</button>
+                {% endif %}
+            </form>
+            {% endif %}
             <a href="/contracts/new?member_id={{ member.id }}" class="btn btn-outline-secondary">{{ ui.icon('contract') }} Vertrag</a>
             <a href="/invoices/new?member_id={{ member.id }}" class="btn btn-outline-secondary">{{ ui.icon('receipt') }} Rechnung</a>
             <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#auswertungModal">

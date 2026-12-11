@@ -33,7 +33,7 @@
         <img src="/static/img/logo.svg" alt="" width="32" height="32"><span>Bodyline</span>
     </a>
     <a href="/portal/profil" class="pt-me" aria-label="Profil von {{ member.vorname or member.nachname }}">
-        {{ ui.avatar(member, 'sm') }}
+        {{ ui.avatar(member, 'sm', photo_url='/portal/foto' if member.photo_path else None) }}
     </a>
 </header>
 {% endif %}

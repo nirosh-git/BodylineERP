@@ -206,6 +206,17 @@ def link_anmelden(request: Request, token: str, db: Session = Depends(get_db)):
     return _anmelden(request, db, t)
 
 
+@router.get("/foto")
+def eigenes_foto(member: Member = Depends(pa.require_kunde)):
+    """Eigenes Mitgliederfoto (die Fotos unter /uploads sind nur für Mitarbeiter)."""
+    from fastapi.responses import FileResponse
+    from app.services.fotos import foto_datei
+    pfad = foto_datei(os.path.basename(member.photo_path or "")) if member.photo_path else None
+    if not pfad:
+        raise HTTPException(status_code=404, detail="Kein Foto")
+    return FileResponse(pfad, headers={"Cache-Control": "private, max-age=600"})
+
+
 @router.post("/logout")
 def logout(request: Request, db: Session = Depends(get_db)):
     s = pa.sitzung_finden(request, db)

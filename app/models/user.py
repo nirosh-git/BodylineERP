@@ -28,3 +28,20 @@ class LoginVersuch(Base):
     username = Column(String(50), nullable=False, index=True)
     ip = Column(String(64), nullable=True, index=True)
     erfolgreich = Column(Boolean, default=False, nullable=False)
+
+
+class KioskGeraet(Base):
+    """Als Check-in-Kiosk freigeschaltetes Gerät (z.B. Tablet am Eingang).
+
+    Das Gerät erhält ein langlebiges Cookie; gespeichert wird nur dessen Hash.
+    Das Büro kann ein Gerät jederzeit sperren.
+    """
+    __tablename__ = "kiosk_geraete"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    erstellt_am = Column(DateTime, default=datetime.now, nullable=False)
+    erstellt_von = Column(String(50), nullable=True)
+    zuletzt_am = Column(DateTime, nullable=True)
+    aktiv = Column(Boolean, default=True, nullable=False)

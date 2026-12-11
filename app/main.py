@@ -179,9 +179,22 @@ app.add_exception_handler(CsrfFehler, csrf_fehler_antwort)
 # Mount static files (aus dem Bundle)
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "app", "static")), name="static")
 
-# Mount uploads (aus dem User-Verzeichnis neben der EXE)
-from app.config import UPLOADS_DIR as uploads_dir
-app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+# Mitgliederfotos: nicht mehr öffentlich, sondern nur für Mitarbeiter und
+# freigeschaltete Kiosk-Geräte (Kunden sehen ihr eigenes Foto über /portal/foto).
+from fastapi import HTTPException as _HTTPException  # noqa: E402
+from fastapi.responses import FileResponse as _FileResponse  # noqa: E402
+from app.services import kiosk as _kiosk  # noqa: E402
+from app.services.fotos import foto_datei  # noqa: E402
+
+
+@app.get("/uploads/photos/{name}")
+def mitglied_foto(name: str, request: Request, db: Session = Depends(get_db)):
+    if not _kiosk.kiosk_zugang(request, db):
+        raise _HTTPException(status_code=401, detail="Bitte anmelden.")
+    pfad = foto_datei(name)
+    if not pfad:
+        raise _HTTPException(status_code=404, detail="Foto nicht gefunden")
+    return _FileResponse(pfad, headers={"Cache-Control": "private, max-age=600"})
 
 # Templates
 templates = get_templates()
@@ -220,6 +233,9 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
         return RedirectResponse(url="/auth/login", status_code=302)
     if user.muss_passwort_aendern:
         return RedirectResponse(url="/system/password", status_code=302)
+    if user.role < 1:
+        # Terminal-Konto: nur der Kiosk, keine Umsätze und Personendaten
+        return RedirectResponse(url="/checkin/terminal", status_code=302)
 
     from app.models.member import Member
     from app.models.contract import MemberContract
@@ -242,15 +258,18 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
         MemberContract.end_date <= today + timedelta(days=30),
     ).all()
 
-    open_invoices_count = db.query(Invoice).filter(
-        Invoice.status.in_(["sent", "overdue", "partial"])
-    ).count()
+    # Nur fällige Rechnungen zählen (wie am Kiosk): Raten mit späterem
+    # Fälligkeitsdatum sind noch nicht «offen» im Sinne von «muss handeln».
+    from sqlalchemy import or_
+    faellig = (
+        Invoice.status.in_(["sent", "overdue", "partial"]),
+        or_(Invoice.status == "overdue", Invoice.due_date.is_(None), Invoice.due_date < today),
+    )
+    open_invoices_count = db.query(Invoice).filter(*faellig).count()
 
-    open_invoices_amount = db.query(
+    open_invoices_amount = round(db.query(
         func.sum(Invoice.total - Invoice.paid_amount)
-    ).filter(
-        Invoice.status.in_(["sent", "overdue", "partial"])
-    ).scalar() or 0.0
+    ).filter(*faellig).scalar() or 0.0, 2)
 
     recent_checkins = db.query(CheckIn).order_by(
         CheckIn.checkin_time.desc()

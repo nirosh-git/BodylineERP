@@ -32,6 +32,7 @@
         .kiosk-scan input:focus { border-color: var(--primary); box-shadow: 0 0 0 6px rgba(255,107,26,.18), var(--shadow-glow); }
         .kiosk-scan input::placeholder { color: var(--text-subtle); letter-spacing: normal; }
         .kiosk-scan .bl-icon { position: absolute; left: 22px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; color: var(--primary); }
+        .kiosk-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto 24px; padding: 14px 18px; border-radius: var(--radius-lg); background: var(--surface-1); border: 1px solid var(--border-strong); }
         .kiosk-hint { text-align: center; color: var(--text-subtle); margin-top: 14px; }
         .kiosk-beam { position: absolute; left: 68px; right: 24px; bottom: 14px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--primary), transparent); animation: kiosk-beam 2.4s ease-in-out infinite; opacity: .7; }
         @keyframes kiosk-beam { 0%,100% { transform: scaleX(.2); opacity: .2; } 50% { transform: scaleX(1); opacity: .8; } }
@@ -78,9 +79,9 @@
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="bl-presence"><span class="bl-live-dot" aria-hidden="true"></span><strong id="present-count">{{ present_count }}</strong> im Studio</span>
-            {% if current_user %}
+            {% if current_user and current_user.role >= 1 %}
             <a href="/dashboard" class="btn btn-outline-secondary btn-sm">{{ ui.icon('home') }} Zur App</a>
-            {% else %}
+            {% elif not current_user %}
             <a href="/auth/login" class="btn btn-outline-secondary btn-sm">{{ ui.icon('user') }} Anmelden</a>
             {% endif %}
             <button type="button" class="bl-icon-btn" id="fullscreen" aria-label="Vollbild">{{ ui.icon('external') }}</button>
@@ -89,6 +90,17 @@
 
     <main class="kiosk-stage">
         <div class="w-100">
+            {% if current_user and not geraet %}
+            <form method="POST" action="/checkin/geraet/freischalten" class="kiosk-pair">{{ csrf_feld() }}
+                <div class="flex-grow-1">
+                    <strong class="d-block">Dieses Gerät ist noch nicht als Kiosk freigeschaltet.</strong>
+                    <span class="small text-muted">Der Kiosk läuft jetzt nur, weil du angemeldet bist. Freischalten meldet dich hier ab, der Kiosk läuft danach ohne Anmeldung weiter.</span>
+                </div>
+                <label for="kiosk-name" class="visually-hidden">Name des Geräts</label>
+                <input type="text" id="kiosk-name" name="name" class="form-control form-control-sm" value="Eingang" maxlength="80" style="max-width: 160px;">
+                <button type="submit" class="btn btn-primary btn-sm">{{ ui.icon('scan') }} Gerät freischalten</button>
+            </form>
+            {% endif %}
             <div class="kiosk-clock" id="clock" aria-live="off">--:--</div>
             <div class="kiosk-date" id="date"></div>
             <div class="kiosk-scan">
@@ -97,7 +109,7 @@
                 <input type="text" id="barcode-input" placeholder="Ausweis scannen …" autocomplete="off" autofocus inputmode="numeric">
                 <span class="kiosk-beam" aria-hidden="true"></span>
             </div>
-            <p class="kiosk-hint">Halte deinen Ausweis oder den QR-Code in der Bodyline-App an den Scanner – oder tippe deine Kundennummer und drücke Enter.</p>
+            <p class="kiosk-hint">Halten Sie Ihren Ausweis oder den QR-Code aus der Bodyline-App an den Scanner – oder tippen Sie Ihre Kundennummer ein und drücken Sie Enter.</p>
             <div class="kiosk-cam" id="cam-box" hidden>
                 <video id="cam-video" playsinline muted aria-label="Kamerabild zum Scannen des QR-Codes"></video>
             </div>
@@ -194,8 +206,8 @@
     fetch('/checkin/scan', { method: 'POST', body: fd,
       headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content } })
       .then((r) => {
-        // Sicherheits-Token abgelaufen (z.B. Cookie gelöscht): Seite frisch laden
-        if (r.status === 403) { location.reload(); throw new Error('neu laden'); }
+        // Sicherheits-Token abgelaufen oder Gerät gesperrt/abgemeldet: Seite frisch laden
+        if (r.status === 403 || r.status === 401) { location.reload(); throw new Error('neu laden'); }
         return r.json();
       }).then(show)
       .catch(() => show({ status: 'error', message: 'Keine Verbindung zum Server' }))
@@ -214,11 +226,12 @@
     if (data.status === 'green') {
       cls = 'is-green'; ms = 3500;
       const out = data.action === 'checkout';
+      const schon = data.action === 'bereits';
       html = `${photo}
-        <div class="kiosk-verdict">${icon(out ? 'door' : 'check-circle')} ${out ? 'Bis bald' : 'Willkommen'}</div>
+        <div class="kiosk-verdict">${icon(out ? 'door' : 'check-circle')} ${out ? 'Bis bald' : (schon ? 'Schon da' : 'Willkommen')}</div>
         <div class="kiosk-name">${esc(data.member_name)}</div>
         <div class="kiosk-msgs">
-          ${!out && data.contract_name ? `<span class="kiosk-msg">${icon('contract')} ${esc(data.contract_name)}</span>` : ''}
+          ${!out && !schon && data.contract_name ? `<span class="kiosk-msg">${icon('contract')} ${esc(data.contract_name)}</span>` : ''}
           ${msgs.map((m) => `<span class="kiosk-msg">${esc(m)}</span>`).join('')}
           ${(data.warnings || []).map((w) => `<span class="kiosk-msg is-party">${icon('cake')} ${esc(w)}</span>`).join('')}
         </div>`;
@@ -229,7 +242,6 @@
         <div class="kiosk-name">${esc(data.member_name || 'Unbekannt')}</div>
         <div class="kiosk-msgs">
           ${msgs.map((m) => `<span class="kiosk-msg">${esc(m)}</span>`).join('')}
-          ${data.open_amount > 0 ? `<span class="kiosk-msg">Offener Betrag: CHF ${Number(data.open_amount).toFixed(2)}</span>` : ''}
         </div>`;
     } else {
       cls = 'is-error'; ms = 3000;
@@ -256,10 +268,10 @@
     fetch('/checkin/present-count').then((r) => r.json()).then((d) => { $('present-count').textContent = d.count; }).catch(() => {});
     fetch('/checkin/present-list-api').then((r) => r.json()).then((list) => {
       const grid = $('present-grid');
-      if (!list.length) { grid.innerHTML = '<span class="text-muted">Noch niemand da – sei die erste Person heute.</span>'; return; }
+      if (!list.length) { grid.innerHTML = '<span class="text-muted">Noch niemand da.</span>'; return; }
       grid.innerHTML = list.map((m) => `
         <div class="kiosk-person">
-          <span class="bl-avatar sm">${m.photo_url ? `<img src="${esc(m.photo_url)}" alt="">` : initials(m.name)}</span>
+          <span class="bl-avatar sm">${initials(m.name)}</span>
           <span><strong>${esc(m.name)}</strong><small>seit ${esc(m.duration)}</small></span>
         </div>`).join('');
     }).catch(() => {});

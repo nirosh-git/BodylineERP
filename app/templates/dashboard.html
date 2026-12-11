@@ -68,7 +68,7 @@
 
     {# ── Offene Beträge ── #}
     <a href="/reports/debtors" class="bl-tile span-3">
-        {{ ui.stat(open_invoices_amount | chf(false), open_invoices_count ~ ' offene Rechnung' ~ ('' if open_invoices_count == 1 else 'en'), 'wallet', 'danger' if open_invoices_count else 'success', 'CHF') }}
+        {{ ui.stat(open_invoices_amount | chf(false), open_invoices_count ~ ' fällige Rechnung' ~ ('' if open_invoices_count == 1 else 'en'), 'wallet', 'danger' if open_invoices_count else 'success', 'CHF') }}
     </a>
 
     {# ── Geburtstage ── #}

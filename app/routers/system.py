@@ -31,10 +31,14 @@ async def system_overview(
 ):
     users = db.query(User).order_by(User.username).all()
     categories = db.query(Category).order_by(Category.name).all()
+    from app.models.user import KioskGeraet
+    kiosk_geraete = db.query(KioskGeraet).filter(KioskGeraet.aktiv == True) \
+        .order_by(KioskGeraet.erstellt_am.desc()).all()  # noqa: E712
     return templates.TemplateResponse("system/overview.html", {
         "request": request,
         "users": users,
         "categories": categories,
+        "kiosk_geraete": kiosk_geraete,
         "current_user": current_user,
     })
 

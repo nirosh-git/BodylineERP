@@ -1,0 +1,38 @@
+{% import "_ui.html" as ui %}
+<!DOCTYPE html>
+<html lang="de-CH" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiosk – Bodyline</title>
+    <link rel="icon" href="/static/img/logo.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.bunny.net">
+    <link rel="stylesheet" href="https://fonts.bunny.net/css?family=barlow:400,500,600,700|barlow-condensed:500,600,700&display=swap">
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/css/bodyline.css">
+</head>
+<body>
+{% include "_icons.html" %}
+<main class="min-vh-100 d-grid" style="place-items: center; padding: 24px;">
+    <div class="bl-tile text-center" style="max-width: 520px;">
+        <div class="bl-brand justify-content-center mb-3">
+            <img src="/static/img/logo.svg" alt="">
+            <span class="bl-brand-word">BODYLINE<small>CHECK-IN</small></span>
+        </div>
+        <h1 class="bl-title h3">Kiosk nicht freigeschaltet</h1>
+        <p class="text-muted">Der Check-in läuft nur auf Geräten, die ein Mitarbeiter freigeschaltet hat. So geht's:</p>
+        <ol class="text-start small">
+            <li>Mit einem Bodyline-Konto anmelden (Empfang, Büro oder Terminal).</li>
+            <li>Den Kiosk wieder öffnen.</li>
+            <li>«Gerät freischalten» wählen – danach läuft der Kiosk hier ohne Anmeldung.</li>
+        </ol>
+        {% if angemeldet %}
+        <p class="small text-muted">Du bist angemeldet, musst aber zuerst dein Passwort ändern.</p>
+        <a href="/system/password" class="btn btn-primary">{{ ui.icon('key') }} Passwort ändern</a>
+        {% else %}
+        <a href="/auth/login" class="btn btn-primary">{{ ui.icon('user') }} Anmelden</a>
+        {% endif %}
+    </div>
+</main>
+</body>
+</html>

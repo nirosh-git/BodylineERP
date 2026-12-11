@@ -2,19 +2,44 @@ from fastapi import APIRouter, Request, Form, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from app.templates_config import get_templates
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 from app.database import get_db
 from app.models.member import Member
 from app.models.contract import MemberContract, ContractType
 from app.models.checkin import CheckIn
 from app.models.invoice import Invoice
-from app.auth import get_current_user_optional, require_empfang
+import re
+
+from app import config
+from app.auth import get_current_user_optional, require_empfang, require_buero
+from app.models.user import KioskGeraet
+from app.services import kiosk
+from app.config import COOKIE_SECURE
 from datetime import datetime, date, time, timedelta
 from typing import Optional
 from app.services.checkin_vertrag import sortiert
 
 router = APIRouter(prefix="/checkin", tags=["checkin"])
 templates = get_templates()
+
+
+OFFEN = ("sent", "overdue", "partial")
+
+
+def faellige_rechnungen(db: Session, member_id: int, stichtag: date | None = None):
+    """Offene Rechnungen, deren Fälligkeit vorbei ist (ohne Datum: sofort fällig;
+    vom Büro gemahnte Rechnungen gelten immer als fällig)."""
+    stichtag = stichtag or date.today()
+    return db.query(Invoice).filter(
+        Invoice.member_id == member_id,
+        Invoice.status.in_(OFFEN),
+        or_(Invoice.status == "overdue", Invoice.due_date.is_(None), Invoice.due_date < stichtag),
+    ).all()
+
+
+def faelliger_betrag(db: Session, member_id: int, stichtag: date | None = None) -> float:
+    # auf Rappen runden: Float-Reste wie 7e-15 dürfen niemanden sperren
+    return round(sum(inv.open_amount for inv in faellige_rechnungen(db, member_id, stichtag)), 2)
 
 
 def check_member_access(member: Member, db: Session) -> dict:
@@ -96,19 +121,18 @@ def check_member_access(member: Member, db: Session) -> dict:
         valid_contract = contract
         break
 
-    # Check open invoices
-    open_invoices = db.query(Invoice).filter(
-        Invoice.member_id == member.id,
-        Invoice.status.in_(["sent", "overdue", "partial"]),
-    ).all()
-    open_amount = sum(inv.open_amount for inv in open_invoices)
+    # Offene Rechnungen sperren erst, wenn sie fällig sind: Raten mit
+    # späterem Fälligkeitsdatum oder eine eben verschickte Rechnung mit
+    # 30 Tagen Frist sind kein Grund, jemanden am Eingang abzuweisen.
+    open_amount = faelliger_betrag(db, member.id, today)
     result["open_amount"] = open_amount
 
     if valid_contract:
         result["contract"] = valid_contract
         if open_amount > 0:
             result["status"] = "red"
-            result["messages"].append(f"Offener Betrag: CHF {open_amount:.2f}")
+            # Kein Betrag am Eingang – andere Kunden sehen den Bildschirm
+            result["messages"].append("Offene Rechnung")
         else:
             result["status"] = "green"
             if not any("verbleibend" in m for m in result["messages"]):
@@ -132,10 +156,10 @@ def _record_checkin(db: Session, member: Member, access: dict, method: str) -> C
     contract_id = access["contract"] (Auswahl in check_member_access). Bei einer
     Punktekarte wird genau diesem Vertrag ein Eintritt abgezogen – Verknüpfung
     und Abzug betreffen immer denselben Vertrag (Barcode und Namenssuche).
-    Zutritt verweigert (kein gültiger Vertrag) → contract_id bleibt NULL.
-    Hinweis: ein Check-in wird auch bei Status «rot» erfasst (bestehendes
-    Verhalten); bei offenem Betrag ist der Vertrag trotzdem gesetzt, also wird
-    auch dann verknüpft und abgezogen.
+    Am Kiosk wird nur bei «grün» eingecheckt. Lässt der Empfang jemanden
+    trotz «rot» hinein (manueller Check-in), wird der Vertrag – falls einer
+    gilt – ebenso verknüpft und belastet; ohne gültigen Vertrag bleibt
+    contract_id NULL.
     """
     contract = access["contract"]
     if contract and contract.contract_type and contract.contract_type.is_punktekarte:
@@ -166,23 +190,79 @@ def _contract_json(access: dict) -> dict:
 
 @router.get("/terminal", response_class=HTMLResponse)
 async def checkin_terminal(request: Request, db: Session = Depends(get_db)):
-    """Public check-in terminal - no login required"""
+    """Kiosk am Eingang – nur angemeldet oder auf einem freigeschalteten Gerät."""
+    user = kiosk.mitarbeiter(request, db)
+    geraet = kiosk.geraet_finden(request, db)
+    if not user and not geraet:
+        return templates.TemplateResponse("checkin/terminal_gesperrt.html", {
+            "request": request,
+            "angemeldet": get_current_user_optional(request, db) is not None,
+        }, status_code=401)
     present_count = db.query(CheckIn).filter(CheckIn.checkout_time.is_(None)).count()
     return templates.TemplateResponse("checkin/terminal.html", {
         "request": request,
         "present_count": present_count,
-        "current_user": get_current_user_optional(request, db),
+        "current_user": user,
+        "geraet": geraet,
     })
 
 
-@router.post("/scan")
+@router.post("/geraet/freischalten")
+def geraet_freischalten(request: Request, name: str = Form("Kiosk"), db: Session = Depends(get_db)):
+    """Dieses Gerät dauerhaft als Kiosk freischalten und die Mitarbeiter-
+    Anmeldung darauf beenden – am Eingang soll niemand ins ERP gelangen."""
+    user = kiosk.mitarbeiter(request, db)
+    if not user:
+        raise HTTPException(status_code=401, detail="Bitte zuerst anmelden.")
+    roh = kiosk.geraet_anlegen(db, name, user.username)
+    response = RedirectResponse(url="/checkin/terminal", status_code=303)
+    kiosk.cookie_setzen(response, roh)
+    from app.auth import SESSION_COOKIE
+    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="lax", secure=COOKIE_SECURE)
+    return response
+
+
+@router.post("/geraet/{geraet_id}/sperren")
+def geraet_sperren(geraet_id: int, db: Session = Depends(get_db), current_user=Depends(require_buero)):
+    g = db.get(KioskGeraet, geraet_id)
+    if not g:
+        raise HTTPException(status_code=404, detail="Gerät nicht gefunden")
+    g.aktiv = False
+    db.commit()
+    return RedirectResponse(url="/system/#kiosk", status_code=303)
+
+
+_KARTEN_BARCODE = re.compile(r"^BL(\d{6})$", re.IGNORECASE)
+
+
+def _mitglied_zum_code(db: Session, code: str):
+    """Mitglied zu einem gescannten Code: Kundennummer (Ausweis-QR), Barcode
+    «BL000123» (gedruckter Barcode) – aber keine nackte interne ID, sonst
+    könnte man am Kiosk einfach 1, 2, 3 … durchprobieren."""
+    member = db.query(Member).filter(Member.kundennummer == code, Member.is_active == True).first()
+    if member:
+        return member
+    m = _KARTEN_BARCODE.match(code)
+    if m:
+        return db.query(Member).filter(Member.id == int(m.group(1)), Member.is_active == True).first()
+    return None
+
+
+def _auschecken(db: Session, checkin: CheckIn) -> None:
+    checkin.checkout_time = datetime.now()
+    delta = checkin.checkout_time - checkin.checkin_time
+    checkin.duration_minutes = delta.total_seconds() / 60
+    db.commit()
+
+
+@router.post("/scan", dependencies=[Depends(kiosk.require_kiosk)])
 async def checkin_scan(
     request: Request,
     barcode: str = Form(...),
     db: Session = Depends(get_db)
 ):
-    """Process barcode scan or manual ID entry"""
-    barcode = barcode.strip()
+    """Ausweis, QR-Code aus der App oder Kundennummer am Kiosk."""
+    barcode = barcode.strip()[:200]
     if not barcode:
         return JSONResponse({"status": "error", "message": "Kein Barcode eingegeben"})
 
@@ -202,19 +282,8 @@ async def checkin_scan(
         return JSONResponse({"status": "red", "message": "QR-Code ungültig",
                              "member_name": "", "photo_url": "", "details": []})
 
-    # Try to find member by kundennummer first
     if not member:
-        member = db.query(Member).filter(
-            Member.kundennummer == barcode, Member.is_active == True
-        ).first()
-
-    # Try by member id as fallback
-    if not member:
-        try:
-            mid = int(barcode)
-            member = db.query(Member).filter(Member.id == mid, Member.is_active == True).first()
-        except ValueError:
-            pass
+        member = _mitglied_zum_code(db, barcode)
 
     if not member:
         return JSONResponse({
@@ -225,99 +294,82 @@ async def checkin_scan(
             "details": [],
         })
 
-    access = check_member_access(member, db)
-
-    # Record check-in or check-out
     existing = db.query(CheckIn).filter(
         CheckIn.member_id == member.id,
         CheckIn.checkout_time.is_(None)
     ).first()
-
-    action = "checkin"
-    if existing:
-        # Checkout
-        existing.checkout_time = datetime.now()
-        delta = existing.checkout_time - existing.checkin_time
-        existing.duration_minutes = delta.total_seconds() / 60
-        db.commit()
-        action = "checkout"
-    else:
-        _record_checkin(db, member, access, "barcode")
-
-    photo_url = ""
-    if member.photo_path:
-        photo_url = f"/{member.photo_path}"
-
-    return JSONResponse({
-        "status": access["status"],
-        "action": action,
-        "member_id": member.id,
-        "member_name": member.full_name,
-        "photo_url": photo_url,
-        "messages": access["messages"],
-        "warnings": access["warnings"],
-        "open_amount": access["open_amount"],
-        "is_birthday": access["is_birthday"],
-        "is_timestop": access["is_timestop"],
-        **_contract_json(access),
-    })
-
-
-@router.post("/scan-by-name")
-async def checkin_by_name(
-    request: Request,
-    member_id: int = Form(...),
-    db: Session = Depends(get_db)
-):
-    """Manual check-in by selecting member from search"""
-    member = db.query(Member).filter(Member.id == member_id, Member.is_active == True).first()
-    if not member:
-        return JSONResponse({"status": "error", "message": "Mitglied nicht gefunden"})
-
-    access = check_member_access(member, db)
-
-    existing = db.query(CheckIn).filter(
-        CheckIn.member_id == member.id,
-        CheckIn.checkout_time.is_(None)
-    ).first()
-
-    action = "checkin"
-    if existing:
-        existing.checkout_time = datetime.now()
-        delta = existing.checkout_time - existing.checkin_time
-        existing.duration_minutes = delta.total_seconds() / 60
-        db.commit()
-        action = "checkout"
-    else:
-        _record_checkin(db, member, access, "name_search")
-
     photo_url = f"/{member.photo_path}" if member.photo_path else ""
+    basis = {"member_id": member.id, "member_name": member.full_name, "photo_url": photo_url,
+             "warnings": [], "is_birthday": False, "is_timestop": False,
+             "contract_id": None, "contract_name": "", "punkte_verbleibend": None}
+
+    if existing:
+        if (datetime.now() - existing.checkin_time).total_seconds() < config.KIOSK_DOPPELSCAN_SEK:
+            # Doppelt gelesen oder nochmals gescannt: nicht gleich wieder auschecken
+            return JSONResponse({**basis, "status": "green", "action": "bereits",
+                                 "messages": ["Sie sind bereits eingecheckt"]})
+        _auschecken(db, existing)
+        return JSONResponse({**basis, "status": "green", "action": "checkout", "messages": []})
+
+    access = check_member_access(member, db)
+    action = "abgewiesen"
+    if access["status"] == "green":
+        # Nur bei grün: Eintritt erfassen und Punkt abziehen. Bei rot meldet
+        # sich die Person am Empfang; dieser kann sie dort manuell einchecken.
+        _record_checkin(db, member, access, "barcode")
+        action = "checkin"
 
     return JSONResponse({
+        **basis,
         "status": access["status"],
         "action": action,
-        "member_id": member.id,
-        "member_name": member.full_name,
-        "photo_url": photo_url,
         "messages": access["messages"],
         "warnings": access["warnings"],
-        "open_amount": access["open_amount"],
+        "offene_rechnung": access["open_amount"] > 0,
         "is_birthday": access["is_birthday"],
         "is_timestop": access["is_timestop"],
         **_contract_json(access),
     })
 
 
-@router.get("/present-count")
+@router.post("/manuell/{member_id}")
+def checkin_manuell(member_id: int, db: Session = Depends(get_db), current_user=Depends(require_empfang)):
+    """Empfang: Mitglied ein- oder auschecken (z.B. Ausweis vergessen, oder
+    trotz offener Rechnung bewusst einlassen)."""
+    member = db.query(Member).filter(Member.id == member_id).first()
+    if not member:
+        raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
+    existing = db.query(CheckIn).filter(
+        CheckIn.member_id == member.id, CheckIn.checkout_time.is_(None)).first()
+    if existing:
+        _auschecken(db, existing)
+        return RedirectResponse(url=f"/members/{member.id}?checkin=aus", status_code=303)
+    access = check_member_access(member, db)
+    ci = _record_checkin(db, member, access, "empfang")
+    ci.notes = f"Manuell durch {current_user.username}" + ("" if access["status"] == "green" else " (trotz rot)")
+    db.commit()
+    return RedirectResponse(url=f"/members/{member.id}?checkin=ein", status_code=303)
+
+
+@router.get("/present-count", dependencies=[Depends(kiosk.require_kiosk)])
 async def present_count(db: Session = Depends(get_db)):
     """Return JSON with count of currently present members."""
     count = db.query(CheckIn).filter(CheckIn.checkout_time.is_(None)).count()
     return JSONResponse({"count": count})
 
 
-@router.get("/present-list-api")
+def _kurzname(member: Member) -> str:
+    """«Anna M.» – am Eingang lesen alle mit, der volle Name gehört nicht dorthin."""
+    vor = (member.vorname or "").strip()
+    nach = (member.nachname or "").strip()
+    if vor and nach:
+        return f"{vor} {nach[0]}."
+    return vor or (nach[:1] + "." if nach else "")
+
+
+@router.get("/present-list-api", dependencies=[Depends(kiosk.require_kiosk)])
 async def present_list_api(db: Session = Depends(get_db)):
-    """Return JSON list of currently present members."""
+    """Wer gerade im Studio ist – für die Leiste am Kiosk (nur Kurzname, kein Foto)."""
     present = db.query(CheckIn).filter(
         CheckIn.checkout_time.is_(None)
     ).order_by(CheckIn.checkin_time.desc()).all()
@@ -331,13 +383,9 @@ async def present_list_api(db: Session = Depends(get_db)):
         delta = now - ci.checkin_time
         hours = int(delta.total_seconds() // 3600)
         minutes = int((delta.total_seconds() % 3600) // 60)
-        duration_str = f"{hours}:{minutes:02d} Std."
         result.append({
-            "member_id": member.id,
-            "name": member.full_name,
-            "photo_url": f"/{member.photo_path}" if member.photo_path else "",
-            "checkin_time": ci.checkin_time.isoformat(),
-            "duration": duration_str,
+            "name": _kurzname(member),
+            "duration": f"{hours}:{minutes:02d} Std.",
         })
     return JSONResponse(result)
 

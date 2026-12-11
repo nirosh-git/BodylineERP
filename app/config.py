@@ -124,6 +124,9 @@ SECRET_KEY = _secret_key()
 # dieser Wartezeit (oder ab dem Folgetag) als "vergessen".
 AUTO_CHECKOUT_DAUER_MIN = _env_int("AUTO_CHECKOUT_DAUER_MIN", 60)
 AUTO_CHECKOUT_NACH_MIN = _env_int("AUTO_CHECKOUT_NACH_MIN", 240)
+# Zweiter Scan derselben Person innerhalb dieser Zeit wird ignoriert (kein
+# sofortiges Auschecken, wenn der Scanner doppelt liest oder jemand nochmals scannt)
+KIOSK_DOPPELSCAN_SEK = _env_int("KIOSK_DOPPELSCAN_SEK", 120)
 
 
 # ─── Mehrwertsteuer (Schweiz, gültig seit 1.1.2024) ─────────────────────
